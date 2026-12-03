@@ -1,0 +1,7 @@
+streamlit>=1.50
+torch>=2.2
+transformers>=4.40
+opencv-python-headless>=4.8
+numpy
+pandas
+pillow

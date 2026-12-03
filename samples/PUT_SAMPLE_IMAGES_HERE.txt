@@ -1,0 +1,3 @@
+Optional: put a few test images here (JPEG photos work best).
+They appear in the app's "...or try a sample" list - handy for a live demo
+(for example a few CASIA v1 splices / copy-moves and some of your own edited photos).
