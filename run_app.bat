@@ -1,5 +1,5 @@
 @echo off
-REM Double-click to start the app. It opens in your browser at http://localhost:8501
+REM Double-click to start the app. It opens in your browser at         
 cd /d "%~dp0"
 REM Skip Streamlit's one-time "Email:" question, which otherwise waits in this window on the first run
 if not exist "%USERPROFILE%\.streamlit\credentials.toml" (
