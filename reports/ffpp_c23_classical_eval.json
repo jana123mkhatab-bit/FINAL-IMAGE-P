@@ -1,0 +1,110 @@
+{
+  "dataset": "FaceForensics++ c23 (50 original + 50 Deepfakes, identity-disjoint)",
+  "detector_backend": "opencv_haar_cascade",
+  "n_videos": 100,
+  "connected_identity_groups": 25,
+  "split_distribution": {
+    "train": {"authentic": 30, "Deepfakes": 30},
+    "val": {"authentic": 10, "Deepfakes": 10},
+    "test": {"authentic": 10, "Deepfakes": 10}
+  },
+  "metadata_shortcut_auc": 0.5098,
+  "metadata_shortcut_status": "OK: no strong metadata shortcut detected.",
+  "mean_face_detect_rate": 1.0,
+  "rule_based_inconclusive_rate": 0.01,
+  "rule_based_default": {
+    "val": {
+      "n_samples": 20,
+      "accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "fpr": 0.0,
+      "specificity": 1.0,
+      "confusion_matrix": {"tn": 10, "fp": 0, "fn": 10, "tp": 0},
+      "roc_auc": 0.51,
+      "pr_auc": 0.52
+    },
+    "test": {
+      "n_samples": 20,
+      "accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1_score": 0.0,
+      "fpr": 0.0,
+      "specificity": 1.0,
+      "confusion_matrix": {"tn": 10, "fp": 0, "fn": 10, "tp": 0},
+      "roc_auc": 0.505,
+      "pr_auc": 0.5235
+    }
+  },
+  "classical_logreg_handcrafted": {
+    "frozen_threshold": 0.3758,
+    "rule": "max recall with precision >= 0.70",
+    "val": {
+      "n_samples": 20,
+      "accuracy": 0.8,
+      "precision": 0.75,
+      "recall": 0.9,
+      "f1_score": 0.8182,
+      "fpr": 0.3,
+      "specificity": 0.7,
+      "confusion_matrix": {"tn": 7, "fp": 3, "fn": 1, "tp": 9},
+      "roc_auc": 0.87,
+      "pr_auc": 0.8238
+    },
+    "test": {
+      "n_samples": 20,
+      "accuracy": 0.7,
+      "precision": 0.625,
+      "recall": 1.0,
+      "f1_score": 0.7692,
+      "fpr": 0.6,
+      "specificity": 0.4,
+      "confusion_matrix": {"tn": 4, "fp": 6, "fn": 0, "tp": 10},
+      "roc_auc": 0.75,
+      "pr_auc": 0.7885
+    }
+  },
+  "classical_rf_handcrafted": {
+    "frozen_threshold": 0.4509,
+    "rule": "max recall with precision >= 0.70",
+    "val": {
+      "n_samples": 20,
+      "accuracy": 0.8,
+      "precision": 0.7143,
+      "recall": 1.0,
+      "f1_score": 0.8333,
+      "fpr": 0.4,
+      "specificity": 0.6,
+      "confusion_matrix": {"tn": 6, "fp": 4, "fn": 0, "tp": 10},
+      "roc_auc": 0.82,
+      "pr_auc": 0.8238
+    },
+    "test": {
+      "n_samples": 20,
+      "accuracy": 0.8,
+      "precision": 0.7143,
+      "recall": 1.0,
+      "f1_score": 0.8333,
+      "fpr": 0.4,
+      "specificity": 0.6,
+      "confusion_matrix": {"tn": 6, "fp": 4, "fn": 0, "tp": 10},
+      "roc_auc": 0.91,
+      "pr_auc": 0.9264
+    }
+  },
+  "top_rf_features": [
+    ["fft_high_mean", 0.1509],
+    ["fft_high_std", 0.1496],
+    ["sharp_ratio_mean", 0.1061],
+    ["sharp_ratio_std", 0.0952],
+    ["lap_var_std", 0.0947],
+    ["lap_var_mean", 0.083]
+  ],
+  "limitations": [
+    "Small sample size (100 videos / 25 identity groups, single manipulation method: Deepfakes c23).",
+    "Within-dataset FaceForensics++ performance does not guarantee generalization to unseen manipulation methods or independent datasets (e.g., Celeb-DF v2, DFDC).",
+    "Strictly handcrafted classical features (OpenCV Haar cascade + 2D FFT + Laplacian sharpness + noise/chroma boundary ratios); zero deep learning."
+  ]
+}

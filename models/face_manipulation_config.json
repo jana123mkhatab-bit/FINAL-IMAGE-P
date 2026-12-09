@@ -1,0 +1,67 @@
+{
+  "method": "classical_handcrafted_face_manipulation_rules",
+  "deep_learning_used": false,
+  "tuned_on": "FaceForensics++ c23 dev split (n=72, 18 identity-disjoint groups)",
+  "feature_extraction": {
+    "face_detector": "opencv_haar_cascade (haarcascade_frontalface_default.xml)",
+    "n_evenly_spaced_frames_laplacian": 15,
+    "n_adjacent_pairs_fft_and_flow": 10,
+    "face_roi_size": 128,
+    "fft_high_freq_radial_cutoff": 0.5,
+    "fft_transform": "np.log1p(np.abs(scipy.fft.fftshift(scipy.fft.fft2(windowed_roi))))",
+    "optical_flow": "cv2.calcOpticalFlowFarneback on 128x128 face ROI pairs (t, t+1)",
+    "min_valid_face_pairs": 3
+  },
+  "robust_normalization_dev": {
+    "lap_var_ratio_mean": {
+      "median": 0.93248,
+      "iqr": 0.96876
+    },
+    "log_fft_high_ratio_mean": {
+      "median": 0.49094,
+      "iqr": 0.020897
+    },
+    "log_fft_high_ratio_std": {
+      "median": 0.00522,
+      "iqr": 0.005047
+    },
+    "face_flow_jitter_std": {
+      "median": 0.63822,
+      "iqr": 0.555307
+    }
+  },
+  "feature_weights": {
+    "lap_var_ratio_mean": 0.35,
+    "log_fft_high_ratio_mean": 0.45,
+    "log_fft_high_ratio_std": 0.15,
+    "face_flow_jitter_std": 0.05
+  },
+  "feature_directions": {
+    "lap_var_ratio_mean": "lower_is_more_suspicious (inner face blurrier than outer ring)",
+    "log_fft_high_ratio_mean": "lower_is_more_suspicious (suppressed high-frequency detail)",
+    "log_fft_high_ratio_std": "lower_is_more_suspicious (overly uniform smoothed face spectrum)",
+    "face_flow_jitter_std": "higher_is_more_suspicious (minimal weight due to weak DEV separation)"
+  },
+  "decision_thresholds": {
+    "center_threshold": -0.03003,
+    "low_threshold": -0.13834,
+    "high_threshold": 0.07828,
+    "rules": {
+      "score >= high_threshold": "Potentially manipulated",
+      "score < low_threshold": "No manipulation indicators detected",
+      "low_threshold <= score < high_threshold": "Inconclusive",
+      "valid_face_pairs < min_valid_face_pairs": "Inconclusive"
+    }
+  },
+  "dev_validation_summary": {
+    "dev_roc_auc": 0.8889,
+    "dev_inconclusive_pct": 19.44,
+    "dev_decided_confusion": {
+      "tn": 26,
+      "fp": 3,
+      "fn": 5,
+      "tp": 24
+    }
+  },
+  "note": "Composite score is an uncalibrated classical forensic indicator, not a probability or proof of forgery."
+}

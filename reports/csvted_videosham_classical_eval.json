@@ -1,0 +1,112 @@
+{
+  "deep_learning_used": false,
+  "streaming_mode": "HTTP Range remote ZIP streaming (0 MB permanently stored on disk)",
+  "CSVTED": {
+    "n_videos_evaluated": 19,
+    "counts_by_category": {
+      "original": 5,
+      "splicing": 5,
+      "frame_deletion": 5,
+      "copy_move": 4
+    },
+    "copy_move_detector": {
+      "n_total": 9,
+      "tn": 5,
+      "fp": 0,
+      "fn": 4,
+      "tp": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fpr": 0.0,
+      "inconclusive_pct": 0.0
+    },
+    "splicing_detector": {
+      "n_total": 10,
+      "tn": 4,
+      "fp": 1,
+      "fn": 4,
+      "tp": 1,
+      "precision": 0.5,
+      "recall": 0.2,
+      "f1": 0.2857,
+      "fpr": 0.2,
+      "inconclusive_pct": 10.0
+    },
+    "frame_manip_on_deletion": {
+      "n_total": 10,
+      "tn": 3,
+      "fp": 2,
+      "fn": 4,
+      "tp": 1,
+      "precision": 0.3333,
+      "recall": 0.2,
+      "f1": 0.25,
+      "fpr": 0.4,
+      "inconclusive_pct": 0.0
+    },
+    "optical_flow_on_deletion": {
+      "n_total": 10,
+      "tn": 5,
+      "fp": 0,
+      "fn": 5,
+      "tp": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fpr": 0.0,
+      "inconclusive_pct": 10.0
+    }
+  },
+  "VideoSham": {
+    "n_pairs_evaluated": 5,
+    "combined_spatial_temporal": {
+      "n_total": 10,
+      "tn": 0,
+      "fp": 5,
+      "fn": 0,
+      "tp": 5,
+      "precision": 0.5,
+      "recall": 1.0,
+      "f1": 0.6667,
+      "fpr": 1.0
+    },
+    "splicing_only": {
+      "n_total": 10,
+      "tn": 1,
+      "fp": 4,
+      "fn": 2,
+      "tp": 3,
+      "precision": 0.4286,
+      "recall": 0.6,
+      "f1": 0.5,
+      "fpr": 0.8,
+      "inconclusive_pct": 20.0
+    },
+    "frame_manip_only": {
+      "n_total": 10,
+      "tn": 0,
+      "fp": 5,
+      "fn": 1,
+      "tp": 4,
+      "precision": 0.4444,
+      "recall": 0.8,
+      "f1": 0.5714,
+      "fpr": 1.0,
+      "inconclusive_pct": 0.0
+    },
+    "optical_flow_only": {
+      "n_total": 10,
+      "tn": 5,
+      "fp": 0,
+      "fn": 5,
+      "tp": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "fpr": 0.0,
+      "inconclusive_pct": 0.0
+    }
+  },
+  "runtime_sec": 352.1
+}

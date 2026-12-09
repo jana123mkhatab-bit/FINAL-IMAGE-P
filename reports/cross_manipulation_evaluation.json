@@ -1,0 +1,213 @@
+{
+  "evaluation_regime": "Cross-manipulation unseen-identity test: FaceForensics++ c23 original (30) vs Face2Face (30) from file_pairs[25:40]",
+  "config_used": "D:\\Users\\SHAHD\\Desktop\\Video detection\\Video_Forgery_Detection\\models\\face_manipulation_config.json",
+  "deep_learning_used": false,
+  "retuning_performed": false,
+  "disk_footprint_after_run_mb": 0.0,
+  "n_videos": 60,
+  "identity_overlap_with_dev": 0,
+  "runtime_sec": 196.2,
+  "inconclusive_pct": 15.0,
+  "roc_auc_all_scored": 0.3944,
+  "pr_auc_all_scored": 0.4597,
+  "three_way_confusion": {
+    "Face2Face": {
+      "Inconclusive": 3,
+      "No manipulation indicators detected": 25,
+      "Potentially manipulated": 2
+    },
+    "original": {
+      "Inconclusive": 6,
+      "No manipulation indicators detected": 19,
+      "Potentially manipulated": 5
+    }
+  },
+  "decided_metrics": {
+    "n_samples": 51,
+    "accuracy": 0.4118,
+    "precision": 0.2857,
+    "recall": 0.0741,
+    "f1_score": 0.1176,
+    "fpr": 0.2083,
+    "specificity": 0.7917,
+    "confusion_matrix": {
+      "tn": 19,
+      "fp": 5,
+      "fn": 25,
+      "tp": 2
+    },
+    "roc_auc": 0.4244,
+    "pr_auc": 0.5041
+  },
+  "all_videos_center_threshold_metrics": {
+    "n_samples": 60,
+    "accuracy": 0.4333,
+    "precision": 0.3,
+    "recall": 0.1,
+    "f1_score": 0.15,
+    "fpr": 0.2333,
+    "specificity": 0.7667,
+    "confusion_matrix": {
+      "tn": 23,
+      "fp": 7,
+      "fn": 27,
+      "tp": 3
+    },
+    "roc_auc": 0.3944,
+    "pr_auc": 0.4597
+  },
+  "mean_features_by_class": {
+    "Face2Face": {
+      "lap_var_ratio_mean": 1.22244,
+      "log_fft_high_ratio_mean": 0.50515,
+      "log_fft_high_ratio_std": 0.00877,
+      "face_flow_jitter_std": 0.70493,
+      "valid_face_pairs": 10.0
+    },
+    "original": {
+      "lap_var_ratio_mean": 1.3364,
+      "log_fft_high_ratio_mean": 0.49846,
+      "log_fft_high_ratio_std": 0.00717,
+      "face_flow_jitter_std": 0.64489,
+      "valid_face_pairs": 9.96667
+    }
+  },
+  "failure_and_inconclusive_count": 39,
+  "sample_failure_cases": [
+    {
+      "video_id": "original_607",
+      "class_name": "original",
+      "verdict": "Inconclusive",
+      "score": -0.02707,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 1.15682,
+      "log_fft_high_ratio_mean": 0.48999
+    },
+    {
+      "video_id": "original_062",
+      "class_name": "original",
+      "verdict": "Inconclusive",
+      "score": 0.07671,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.71718,
+      "log_fft_high_ratio_mean": 0.48525
+    },
+    {
+      "video_id": "original_066",
+      "class_name": "original",
+      "verdict": "Potentially manipulated",
+      "score": 0.38879,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.33909,
+      "log_fft_high_ratio_mean": 0.48466
+    },
+    {
+      "video_id": "original_107",
+      "class_name": "original",
+      "verdict": "Potentially manipulated",
+      "score": 0.13072,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.57182,
+      "log_fft_high_ratio_mean": 0.49279
+    },
+    {
+      "video_id": "original_109",
+      "class_name": "original",
+      "verdict": "Inconclusive",
+      "score": -0.05576,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.73337,
+      "log_fft_high_ratio_mean": 0.47913
+    },
+    {
+      "video_id": "original_288",
+      "class_name": "original",
+      "verdict": "Potentially manipulated",
+      "score": 0.11017,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.92027,
+      "log_fft_high_ratio_mean": 0.48632
+    },
+    {
+      "video_id": "original_206",
+      "class_name": "original",
+      "verdict": "Inconclusive",
+      "score": -0.12289,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 2.32827,
+      "log_fft_high_ratio_mean": 0.46981
+    },
+    {
+      "video_id": "original_150",
+      "class_name": "original",
+      "verdict": "Potentially manipulated",
+      "score": 0.17716,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 1.06894,
+      "log_fft_high_ratio_mean": 0.47766
+    },
+    {
+      "video_id": "original_435",
+      "class_name": "original",
+      "verdict": "Potentially manipulated",
+      "score": 0.28608,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.34821,
+      "log_fft_high_ratio_mean": 0.48354
+    },
+    {
+      "video_id": "original_456",
+      "class_name": "original",
+      "verdict": "Inconclusive",
+      "score": -0.11816,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 1.30334,
+      "log_fft_high_ratio_mean": 0.48749
+    },
+    {
+      "video_id": "original_439",
+      "class_name": "original",
+      "verdict": "Inconclusive",
+      "score": -0.10491,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.5595,
+      "log_fft_high_ratio_mean": 0.50192
+    },
+    {
+      "video_id": "Face2Face_683_607",
+      "class_name": "Face2Face",
+      "verdict": "No manipulation indicators detected",
+      "score": -1.20756,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 1.05783,
+      "log_fft_high_ratio_mean": 0.54157
+    },
+    {
+      "video_id": "Face2Face_607_683",
+      "class_name": "Face2Face",
+      "verdict": "No manipulation indicators detected",
+      "score": -0.46605,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 1.16296,
+      "log_fft_high_ratio_mean": 0.50384
+    },
+    {
+      "video_id": "Face2Face_062_066",
+      "class_name": "Face2Face",
+      "verdict": "No manipulation indicators detected",
+      "score": -0.14439,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.51682,
+      "log_fft_high_ratio_mean": 0.49241
+    },
+    {
+      "video_id": "Face2Face_066_062",
+      "class_name": "Face2Face",
+      "verdict": "No manipulation indicators detected",
+      "score": -0.35159,
+      "valid_face_pairs": 10,
+      "lap_var_ratio_mean": 0.31881,
+      "log_fft_high_ratio_mean": 0.49782
+    }
+  ]
+}

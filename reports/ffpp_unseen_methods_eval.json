@@ -1,0 +1,133 @@
+{
+  "evaluation_regime": "FaceForensics++ c23 unseen manipulation methods on held-out test identities (n=14 per class, 7 identity groups)",
+  "config_used": "frozen models/face_manipulation_config.json (calibrated on Deepfakes dev split only; zero re-tuning)",
+  "deep_learning_used": false,
+  "original_test_verdicts": {
+    "Potentially manipulated": 3,
+    "Inconclusive": 3,
+    "No manipulation indicators detected": 8
+  },
+  "original_mean_features": {
+    "lap_var_ratio_mean": 1.124,
+    "log_fft_high_ratio_mean": 0.4959,
+    "log_fft_high_ratio_std": 0.00725
+  },
+  "unseen_methods": {
+    "Face2Face": {
+      "n_manipulated_test": 14,
+      "roc_auc_vs_original": 0.4337,
+      "manipulated_verdict_counts": {
+        "Potentially manipulated": 2,
+        "Inconclusive": 2,
+        "No manipulation indicators detected": 10
+      },
+      "inconclusive_pct_pair": 17.86,
+      "decided_metrics": {
+        "n": 23,
+        "tn": 8,
+        "fp": 3,
+        "fn": 10,
+        "tp": 2,
+        "precision": 0.4,
+        "recall": 0.1667,
+        "f1": 0.2353,
+        "fpr": 0.2727
+      },
+      "all28_center_metrics": {
+        "n": 28,
+        "tn": 9,
+        "fp": 5,
+        "fn": 11,
+        "tp": 3,
+        "precision": 0.375,
+        "recall": 0.2143,
+        "f1": 0.2727,
+        "fpr": 0.3571
+      },
+      "mean_features": {
+        "lap_var_ratio_mean": 1.0275,
+        "log_fft_high_ratio_mean": 0.5009,
+        "log_fft_high_ratio_std": 0.00795
+      }
+    },
+    "FaceSwap": {
+      "n_manipulated_test": 14,
+      "roc_auc_vs_original": 0.2959,
+      "manipulated_verdict_counts": {
+        "Potentially manipulated": 0,
+        "Inconclusive": 3,
+        "No manipulation indicators detected": 11
+      },
+      "inconclusive_pct_pair": 21.43,
+      "decided_metrics": {
+        "n": 22,
+        "tn": 8,
+        "fp": 3,
+        "fn": 11,
+        "tp": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "fpr": 0.2727
+      },
+      "all28_center_metrics": {
+        "n": 28,
+        "tn": 9,
+        "fp": 5,
+        "fn": 12,
+        "tp": 2,
+        "precision": 0.2857,
+        "recall": 0.1429,
+        "f1": 0.1905,
+        "fpr": 0.3571
+      },
+      "mean_features": {
+        "lap_var_ratio_mean": 1.6676,
+        "log_fft_high_ratio_mean": 0.5091,
+        "log_fft_high_ratio_std": 0.00907
+      }
+    },
+    "NeuralTextures": {
+      "n_manipulated_test": 14,
+      "roc_auc_vs_original": 0.6633,
+      "manipulated_verdict_counts": {
+        "Potentially manipulated": 7,
+        "Inconclusive": 2,
+        "No manipulation indicators detected": 5
+      },
+      "inconclusive_pct_pair": 17.86,
+      "decided_metrics": {
+        "n": 23,
+        "tn": 8,
+        "fp": 3,
+        "fn": 5,
+        "tp": 7,
+        "precision": 0.7,
+        "recall": 0.5833,
+        "f1": 0.6363,
+        "fpr": 0.2727
+      },
+      "all28_center_metrics": {
+        "n": 28,
+        "tn": 9,
+        "fp": 5,
+        "fn": 7,
+        "tp": 7,
+        "precision": 0.5833,
+        "recall": 0.5,
+        "f1": 0.5384,
+        "fpr": 0.3571
+      },
+      "mean_features": {
+        "lap_var_ratio_mean": 1.0423,
+        "log_fft_high_ratio_mean": 0.4878,
+        "log_fft_high_ratio_std": 0.00708
+      }
+    }
+  },
+  "key_scientific_findings": [
+    "NeuralTextures (neural rendering) shares high-frequency suppression with Deepfakes (log_fft=0.4878 vs 0.4959 original), giving moderate zero-shot generalization (ROC-AUC 0.6633, decided F1 0.6363).",
+    "FaceSwap (3D graphics mesh warp) exhibits the OPPOSITE artifact signature: sharper/higher-frequency face regions than originals (lap_var_ratio=1.6676 vs 1.1240, log_fft=0.5091 vs 0.4959), causing a one-sided blur rule to invert (ROC-AUC 0.2959 -> 0.7041 inverted).",
+    "Face2Face (expression reenactment preserving source skin texture) closely matches original sharpness/FFT distributions (ROC-AUC 0.4337), demonstrating a genuine limitation of static spatial blur/FFT features."
+  ]
+}

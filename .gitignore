@@ -1,0 +1,35 @@
+# Datasets (keep helper scripts tracked, ignore raw videos and archives)
+datasets/*
+!datasets/scripts/
+!datasets/remote_streaming.py
+!datasets/build_manifests.py
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.zip
+*.tar
+*.tar.*
+
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Jupyter / Colab Checkpoints
+.ipynb_checkpoints/
+
+# Generated Reports & Temporary Outputs (keep benchmark evaluation JSON summaries)
+reports/*
+!reports/.gitkeep
+!reports/*_eval.json
+!reports/*_evaluation.json
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
