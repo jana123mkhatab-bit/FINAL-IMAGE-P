@@ -15,8 +15,8 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-import ai_detector as ai
-import forgery_models as fm
+from image_detection import ai_detector as ai
+from image_detection import models as fm
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 st.set_page_config(page_title="Image Forgery Detection", layout="wide")
@@ -74,7 +74,8 @@ st.write("Upload a photo. Two trained models look for **splicing** and **copy-mo
 missing = [t for t in ("splicing", "copy-move") if t not in models]
 if missing:
     st.warning(f"Model file(s) not found for: {', '.join(missing)}. Put `splicing_best.pt` and `copymove_best.pt` "
-               f"(Drive: forgery_project/checkpoints/) into `{model_dir}`.")
+               f"(Drive: forgery_project/checkpoints/) into `{model_dir}`. If the files are only a few bytes in size, "
+               f"they are Git LFS placeholders: run `git lfs pull` in the project folder.")
 
 samples = sorted(p for p in glob.glob(os.path.join(APP_DIR, "samples", "*"))
                  if p.lower().endswith((".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")))

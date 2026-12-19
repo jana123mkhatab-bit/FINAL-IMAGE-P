@@ -182,6 +182,17 @@ def _match_key_names(state, model):
     return out
 
 
+def _is_lfs_pointer(path):
+    """True if the file is a tiny Git LFS pointer text file instead of a real checkpoint."""
+    try:
+        if os.path.getsize(path) > 1024:
+            return False
+        with open(path, "rb") as fh:
+            return fh.read(64).startswith(b"version https://git-lfs")
+    except OSError:
+        return False
+
+
 def load_models(model_dir):
     """Returns {'splicing': model, 'copy-move': model} for the checkpoints found in model_dir."""
     extras = CHANNELS[INPUT]
@@ -190,7 +201,7 @@ def load_models(model_dir):
              "copy-move": ("copymove_best.pt", lambda: CopyMoveSegFormer(3 + len(extras), use_sim=True))}
     for task, (fname, build) in specs.items():
         path = os.path.join(model_dir, fname)
-        if not os.path.exists(path):
+        if not os.path.exists(path) or _is_lfs_pointer(path):
             continue
         model = build()
         state = torch.load(path, map_location="cpu")
