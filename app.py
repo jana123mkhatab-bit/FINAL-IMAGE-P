@@ -51,7 +51,7 @@ model_dir = st.sidebar.text_input("Model folder", os.path.join(APP_DIR, "models"
 st.sidebar.markdown("**Post-processing** (region-based segmentation + description lectures)")
 seed_t = st.sidebar.slider("Seed threshold (region growing starts here)", 0.5, 0.99, 0.80, 0.01)
 grow_t = st.sidebar.slider("Grow threshold (region grows down to here)", 0.10, 0.90, 0.40, 0.05)
-min_area = st.sidebar.slider("Minimum region area (% of image)", 0.0, 5.0, 0.5, 0.1)
+min_area = st.sidebar.slider("Minimum region area (% of image)", 0.0, 5.0, 0.5, 0.05)
 LARGE_AREA = st.sidebar.slider("Mark as uncertain above (% of image marked)", 30, 90, 50, 5) / 100
 full_res = st.sidebar.radio(
     "Analysis mode", ["Full resolution (recommended)", "Fast (shrink the image)"], index=0,
@@ -167,7 +167,15 @@ with tab_res:
     for col, (task, r) in zip(cols, results.items()):
         marked = float(r["mask"].mean())
         r["verdict"] = ("UNCERTAIN" if marked > LARGE_AREA else "EDIT FOUND") if r["regions"] else "no edit found"
-        col.metric(f"{task.capitalize()}", r["verdict"], f"max probability {r['prob'].max():.2f}",
+        r["spot"] = fm.strongest_spot(r["prob"], grow_t)
+        if r["regions"]:      # show the quantity the verdict actually used
+            why = f"largest region {r['regions'][0]['area_pct']:.2f}% of image (minimum {min_area:.2f}%)"
+        elif r["spot"]["peak"] >= seed_t:
+            why = (f"strongest spot {r['spot']['peak']:.2f} but only {r['spot']['area_pct']:.3f}% of image "
+                   f"(minimum {min_area:.2f}%)")
+        else:
+            why = f"highest probability {r['spot']['peak']:.2f} (seed threshold {seed_t:.2f})"
+        col.metric(f"{task.capitalize()}", r["verdict"], why,
                    delta_color="inverse" if r["verdict"] == "EDIT FOUND" else "off")
     for task, r in results.items():
         if r["verdict"] == "UNCERTAIN":
@@ -191,7 +199,21 @@ with tab_res:
             st.download_button(f"Download {task} mask (PNG)", to_png(r["mask"] * 255),
                                file_name=f"{os.path.splitext(name)[0]}_{task}_mask.png", key=f"dl_{task}")
         else:
-            st.caption("No region passed the post-processing (seed and area thresholds in the sidebar).")
+            sp = r["spot"]
+            if sp["peak"] >= seed_t:
+                x, y, w, h = sp["bbox"]
+                pad = max(w, h, 60)
+                x0, y0 = max(x - pad, 0), max(y - pad, 0)
+                x1, y1 = min(x + w + pad, img.shape[1]), min(y + h + pad, img.shape[0])
+                st.caption(f"A small spot reached {sp['peak']:.2f} but covers only {sp['area_pct']:.3f}% of the image, "
+                           f"below the minimum region area ({min_area:.2f}%), so it was treated as noise. If a small "
+                           "object was edited, lower **Minimum region area** in the sidebar and check whether the spot "
+                           "falls on it.")
+                st.image(fm.overlay(img[y0:y1, x0:x1], (r["prob"][y0:y1, x0:x1] >= grow_t).astype(np.uint8),
+                                    r["prob"][y0:y1, x0:x1]),
+                         caption=f"zoom on the ignored spot ({task})", width=320)
+            else:
+                st.caption("No region passed the post-processing (seed and area thresholds in the sidebar).")
 
 with tab_maps:
     st.write("These maps hide the picture's **content** and show traces of **editing**. "

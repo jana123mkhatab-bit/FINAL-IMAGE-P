@@ -278,6 +278,18 @@ def postprocess(prob, seed_t=0.8, grow_t=0.4, min_area_frac=0.005):
     return mask, sorted(regions, key=lambda r: -r["area_pct"])
 
 
+def strongest_spot(prob, grow_t=0.4):
+    """The connected region (prob >= grow_t) around the single highest pixel: its peak, area (% of image) and box.
+    Used to explain a high 'max probability' that the post-processing did not keep."""
+    y, x = np.unravel_index(int(prob.argmax()), prob.shape)
+    if prob[y, x] < grow_t:
+        return dict(peak=float(prob[y, x]), area_pct=0.0, bbox=(int(x), int(y), 1, 1))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats((prob >= grow_t).astype(np.uint8), connectivity=8)
+    i = labels[y, x]
+    return dict(peak=float(prob[y, x]), area_pct=100 * float(stats[i, cv2.CC_STAT_AREA]) / prob.size,
+                bbox=(int(stats[i, 0]), int(stats[i, 1]), int(stats[i, 2]), int(stats[i, 3])))
+
+
 def overlay(img_bgr, mask, prob=None, color=(0, 0, 255), alpha=0.35):
     """Image with the detected regions tinted and outlined (RGB, for display)."""
     out = img_bgr.copy()
