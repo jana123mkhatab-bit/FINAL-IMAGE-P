@@ -49,18 +49,24 @@ python -m unittest discover -s tests -v
 ## Repository Layout
 
 ```text
-├── app.py                              # Unified Streamlit entry point (Image + Video selector)
-├── image_app.py                        # Image Forgery Detection UI
-├── video_app.py                        # Video Forgery Detection UI
-├── ai_detector.py                      # Image AI-generated detector
-├── forgery_models.py                   # Image splicing & copy-move SegFormer models
-├── video_models.py                     # Video processing + Copy-Move, Frame Manipulation, AI/Face ONNX+YuNet
-├── video_pipeline.py                   # Video overlays, temporal plots, decision logic, JSON/HTML reporting
-├── Image_Forgery_Detection.ipynb       # Image forgery training & evaluation notebook
-├── Video_Forgery_Detection.ipynb       # Video forgery training & evaluation notebook
+├── app.py                              # Single entry point (streamlit run app.py)
+├── run_app.bat                         # One-click Windows launcher
+├── requirements.txt
+├── README.md
+├── image_detection/                    # Image Forgery Detection
+│   ├── __init__.py
+│   ├── ui.py                           # Image Streamlit UI
+│   ├── models.py                       # SegFormer Splicing & Copy-Move models
+│   └── ai_detector.py                  # Community Forensics ViT-S/16 AI detector
+├── video_detection/                    # Video Forgery Detection
+│   ├── __init__.py
+│   ├── ui.py                           # Video Streamlit UI
+│   ├── models.py                       # Preprocessing + Copy-Move, Frame Manipulation, EfficientNet-B0 ONNX + YuNet
+│   └── pipeline.py                     # Overlays, temporal plots, decision logic, JSON/HTML reports
+├── notebooks/                          # Training & evaluation notebooks
+│   ├── image_forgery_detection.ipynb
+│   └── video_forgery_detection.ipynb
 ├── models/                             # Image (.pt/.safetensors/.npz) + Video (.onnx/.json/.xml) models
 ├── samples/                            # Sample images & sample videos
-├── tests/                              # Unit test suite (19 tests)
-├── requirements.txt
-└── run_app.bat
+└── tests/                              # Unit test suite (19 tests)
 ```

@@ -10,8 +10,8 @@ import unittest
 import cv2
 import numpy as np
 
-from video_models import STATUS_CLEAN, STATUS_INCONCLUSIVE, STATUS_SUSPICIOUS
-from video_pipeline import PipelineConfig, VideoForensicsPipeline
+from video_detection.models import STATUS_CLEAN, STATUS_INCONCLUSIVE, STATUS_SUSPICIOUS
+from video_detection.pipeline import PipelineConfig, VideoForensicsPipeline
 
 
 def _make_video(path: Path, copy_move: bool = False) -> None:

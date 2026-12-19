@@ -13,9 +13,9 @@ import pandas as pd
 from PIL import Image
 import streamlit as st
 
-from video_models import detect_copy_move_in_frame
+from video_detection.models import detect_copy_move_in_frame
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
+APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _to_png(arr: np.ndarray) -> bytes:
@@ -100,8 +100,8 @@ def render_image_forgery_app() -> None:
     ai = None
     fm = None
     try:
-        import ai_detector as ai  # type: ignore
-        import forgery_models as fm  # type: ignore
+        from image_detection import ai_detector as ai  # type: ignore
+        from image_detection import models as fm  # type: ignore
     except Exception as exc:
         dl_available = False
         dl_error = f"{type(exc).__name__}: {exc}"

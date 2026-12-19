@@ -1027,16 +1027,16 @@ def analyze_frame_manipulation(
 
 
 DEFAULT_CONFIG_PATH = (
-    Path(__file__).resolve().parent / "models" / "face_manipulation_config.json"
+    Path(__file__).resolve().parent.parent / "models" / "face_manipulation_config.json"
 )
 LOCAL_HAAR_CASCADE_PATH = (
-    Path(__file__).resolve().parent / "models" / "haarcascade_frontalface_default.xml"
+    Path(__file__).resolve().parent.parent / "models" / "haarcascade_frontalface_default.xml"
 )
 LOCAL_YUNET_PATH = (
-    Path(__file__).resolve().parent / "models" / "face_detection_yunet_2023mar.onnx"
+    Path(__file__).resolve().parent.parent / "models" / "face_detection_yunet_2023mar.onnx"
 )
 DEFAULT_ONNX_MODEL_PATH = (
-    Path(__file__).resolve().parent / "models" / "face_forgery_efficientnet_b0.onnx"
+    Path(__file__).resolve().parent.parent / "models" / "face_forgery_efficientnet_b0.onnx"
 )
 _ONNX_NET_CACHE: Dict[str, Any] = {}
 

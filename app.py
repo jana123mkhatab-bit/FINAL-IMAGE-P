@@ -11,8 +11,8 @@ from pathlib import Path
 
 import streamlit as st
 
-from image_app import render_image_forgery_app
-from video_app import render_video_forgery_app, run_analysis_pipeline
+from image_detection import render_image_forgery_app
+from video_detection import render_video_forgery_app, run_analysis_pipeline
 
 __all__ = ["run_analysis_pipeline", "main"]
 

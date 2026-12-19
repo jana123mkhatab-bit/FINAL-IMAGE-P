@@ -9,7 +9,7 @@ from typing import Any, Dict, Union
 
 import streamlit as st
 
-from video_pipeline import PipelineConfig, VideoForensicsPipeline
+from video_detection.pipeline import PipelineConfig, VideoForensicsPipeline
 
 
 def run_analysis_pipeline(
@@ -61,7 +61,7 @@ def render_video_forgery_app() -> None:
         enable_temporal = st.checkbox("Temporal (Frame Manipulation)", value=True)
         enable_ai_face = st.checkbox("AI / Face (EfficientNet-B0 ONNX)", value=True)
 
-    samples_dir = Path(__file__).resolve().parent / "samples"
+    samples_dir = Path(__file__).resolve().parent.parent / "samples"
     sample_videos = (
         sorted(p for p in samples_dir.glob("*") if p.suffix.lower() in {".mp4", ".avi", ".mov", ".mkv", ".webm"})
         if samples_dir.exists()

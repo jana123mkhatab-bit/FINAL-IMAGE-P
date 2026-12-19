@@ -7,7 +7,7 @@ import unittest
 import cv2
 import numpy as np
 
-from video_models import (
+from video_detection.models import (
     STATUS_INCONCLUSIVE,
     FrameRecord,
     analyze_copy_move,
