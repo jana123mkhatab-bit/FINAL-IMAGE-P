@@ -1,8 +1,8 @@
-"""Calibrated classical AI / face manipulation detector (strictly no deep learning).
+"""Calibrated AI / face manipulation detector (EfficientNet-B0 ONNX via OpenCV DNN + classical fallback).
 
-Uses ONLY opencv-python (cv2), numpy, scipy, and Python standard library.
-Automatically loads frozen DEV-calibrated normalization, weights, and Inconclusive-band
-thresholds from models/face_manipulation_config.json.
+Loads models/face_forgery_efficientnet_b0.onnx using cv2.dnn.readNetFromONNX() (no local
+PyTorch or TensorFlow installation required) alongside frozen VAL-calibrated thresholds
+from models/face_manipulation_config.json.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ import cv2
 import numpy as np
 from scipy import fft as sp_fft
 
-from analysis import ClassicalFaceAnalyzer
 from video_processing import FrameRecord
 
 from .evidence import (
@@ -32,38 +31,101 @@ DEFAULT_CONFIG_PATH = (
 LOCAL_HAAR_CASCADE_PATH = (
     Path(__file__).resolve().parent.parent / "models" / "haarcascade_frontalface_default.xml"
 )
+LOCAL_YUNET_PATH = (
+    Path(__file__).resolve().parent.parent / "models" / "face_detection_yunet_2023mar.onnx"
+)
+DEFAULT_ONNX_MODEL_PATH = (
+    Path(__file__).resolve().parent.parent / "models" / "face_forgery_efficientnet_b0.onnx"
+)
+_ONNX_NET_CACHE: Dict[str, Any] = {}
 
 DOCUMENTED_LIMITATIONS = [
-    "Uses handcrafted classical computer-vision features only (zero deep learning); high-quality modern deepfakes may evade detection.",
-    "Thresholds were calibrated on a small FaceForensics++ c23 Deepfakes dev split (n=72) and have not been validated across all manipulation generators or independent datasets (e.g., Celeb-DF v2, DFDC).",
-    "Composite scores are uncalibrated forensic indicators—not calibrated probabilities or absolute proof of manipulation.",
-    "Classical face localization (OpenCV Haar cascade on OpenCV 4.x; luminance-symmetry fallback on OpenCV 5.x) degrades on profile poses, occlusions, and extreme lighting.",
-    "Heavy video recompression, low resolution, or shallow depth of field can suppress high-frequency FFT and Laplacian sharpness cues.",
+    "Trained on multi-compression FaceForensics++ c23 + c40 (450 train / 108 val / 144 test videos across Deepfakes, Face2Face, FaceSwap, NeuralTextures) with domain augmentations, but has not been validated on external datasets (e.g., Celeb-DF v2, DFDC) or unseen generative video models.",
+    "Outputs are forensic indicators—not absolute proof of authenticity or forgery.",
+    "Face localization uses OpenCV YuNet (with Haar cascade fallback), which improves pose/lighting robustness but can still miss heavily occluded or very tiny faces.",
+    "Extreme video recompression or very low resolution can degrade detection confidence.",
 ]
+
+
+def _load_onnx_net(onnx_path: Path) -> Optional[Any]:
+    """Load and cache the EfficientNet-B0 ONNX model via OpenCV DNN."""
+    key = str(onnx_path.resolve())
+    if key in _ONNX_NET_CACHE:
+        return _ONNX_NET_CACHE[key]
+    if not onnx_path.exists() or not hasattr(cv2, "dnn"):
+        return None
+    net = cv2.dnn.readNetFromONNX(str(onnx_path))
+    _ONNX_NET_CACHE[key] = net
+    return net
+
+
+def _predict_crop_fake_prob(
+    bgr: np.ndarray,
+    bbox: Tuple[int, int, int, int],
+    net: Any,
+    onnx_cfg: Dict[str, Any],
+) -> Optional[float]:
+    """Crop face with margin, apply ImageNet RGB normalization, and return sigmoid fake probability."""
+    x, y, fw, fh = bbox
+    h, w = bgr.shape[:2]
+    margin_ratio = float(onnx_cfg.get("face_margin_ratio", 0.25))
+    in_size = int(onnx_cfg.get("input_size", 224))
+    mean = np.asarray(onnx_cfg.get("rgb_mean", [0.485, 0.456, 0.406]), dtype=np.float32)
+    std = np.asarray(onnx_cfg.get("rgb_std", [0.229, 0.224, 0.225]), dtype=np.float32)
+
+    m = int(margin_ratio * max(fw, fh))
+    x0, y0 = max(0, x - m), max(0, y - m)
+    x1, y1 = min(w, x + fw + m), min(h, y + fh + m)
+    crop = bgr[y0:y1, x0:x1]
+    if crop.size == 0:
+        return None
+    rgb = cv2.cvtColor(cv2.resize(crop, (in_size, in_size), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+    arr = (rgb.astype(np.float32) / 255.0 - mean) / std
+    blob = np.transpose(arr, (2, 0, 1))[np.newaxis, ...].astype(np.float32)
+    net.setInput(blob)
+    logit_bias = float(onnx_cfg.get("logit_prior_bias", 0.0))
+    logit = float(net.forward().ravel()[0]) + logit_bias
+    return float(1.0 / (1.0 + np.exp(-np.clip(logit, -30.0, 30.0))))
 
 
 def load_face_manipulation_config(
     config_path: Optional[Union[str, Path]] = None,
 ) -> Tuple[Dict[str, Any], Path]:
-    """Load frozen classical thresholds and normalization parameters from JSON."""
+    """Load frozen thresholds and model parameters from JSON."""
     path = Path(config_path) if config_path is not None else DEFAULT_CONFIG_PATH
     if not path.exists():
         raise FileNotFoundError(f"Face manipulation config not found: {path}")
     with path.open("r", encoding="utf-8") as fh:
         cfg = json.load(fh)
-    if cfg.get("deep_learning_used", False):
-        raise ValueError("Configuration violates no-deep-learning requirement.")
     return cfg, path
 
 
 def _detect_face_bbox(
     gray: np.ndarray,
-    bgr: np.ndarray,
     haar_cascade: Optional[Any],
-    fallback_analyzer: ClassicalFaceAnalyzer,
+    bgr: Optional[np.ndarray] = None,
+    yunet: Optional[Any] = None,
 ) -> Optional[Tuple[int, int, int, int]]:
-    """Detect primary frontal face bbox using OpenCV Haar cascade (or classical fallback on OpenCV 5.x)."""
+    """Detect primary face bbox using OpenCV YuNet (pose/lighting robust) with Haar fallback."""
     h, w = gray.shape[:2]
+    if yunet is not None and bgr is not None and bgr.ndim == 3:
+        scale = 0.5 if max(h, w) > 640 else 1.0
+        img = (
+            cv2.resize(bgr, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+            if scale < 1.0
+            else bgr
+        )
+        ih, iw = img.shape[:2]
+        yunet.setInputSize((iw, ih))
+        _, faces = yunet.detect(img)
+        if faces is not None and len(faces) > 0:
+            best = max(faces, key=lambda f: float(f[2]) * float(f[3]) * float(f[-1]))
+            x, y, fw, fh = [int(round(v / scale)) for v in best[:4]]
+            x, y = max(0, x), max(0, y)
+            fw, fh = min(w - x, fw), min(h - y, fh)
+            if fw >= 24 and fh >= 24:
+                return (x, y, fw, fh)
+
     if haar_cascade is not None:
         scale = 0.5 if max(h, w) > 640 else 1.0
         det_gray = (
@@ -82,7 +144,7 @@ def _detect_face_bbox(
         fw, fh = min(w - x, int(fw / scale)), min(h - y, int(fh / scale))
         return (x, y, fw, fh) if fw >= 24 and fh >= 24 else None
 
-    return fallback_analyzer.detect_primary_face(bgr)
+    return None
 
 
 def _compute_log_fft_high_ratio(
@@ -105,6 +167,17 @@ def _compute_lap_var_ratio(
     bbox: Tuple[int, int, int, int],
 ) -> Optional[float]:
     """Compute inner-face vs outer-boundary-ring Laplacian variance ratio."""
+    cues = _compute_spatial_face_cues(gray, bbox)
+    return cues["lap_var_ratio"] if cues is not None else None
+
+
+def _compute_spatial_face_cues(
+    gray: np.ndarray,
+    bbox: Tuple[int, int, int, int],
+    roi_size: int = 128,
+    radial_cutoff: float = 0.5,
+) -> Optional[Dict[str, float]]:
+    """Compute within-frame self-referenced spatial, noise, spectral, and lower/upper face cues."""
     x, y, fw, fh = bbox
     h, w = gray.shape[:2]
     face_gray = gray[y : y + fh, x : x + fw]
@@ -122,45 +195,140 @@ def _compute_lap_var_ratio(
 
     if not np.any(ring_mask) or inner_gray.size == 0:
         return None
+
+    # 1. Inner-face vs outer-ring Laplacian sharpness ratio
     in_lap = float(cv2.Laplacian(inner_gray, cv2.CV_64F).var())
     rg_lap = float(cv2.Laplacian(outer_gray, cv2.CV_64F)[ring_mask].var())
-    return float((in_lap + 1e-4) / (rg_lap + 1e-4))
+    lap_ratio = float((in_lap + 1e-4) / (rg_lap + 1e-4))
+
+    # 2. Inner-face vs outer-ring median noise-residual log-ratio
+    res_in = inner_gray.astype(np.float32) - cv2.medianBlur(inner_gray, 3).astype(np.float32)
+    res_out = outer_gray.astype(np.float32) - cv2.medianBlur(outer_gray, 3).astype(np.float32)
+    noise_log_ratio = float(np.log((float(res_in.std()) + 1e-4) / (float(res_out[ring_mask].std()) + 1e-4)))
+
+    # 3. Self-referenced face vs outer-ring high-frequency FFT difference
+    fft_in = _compute_log_fft_high_ratio(face_gray, roi_size=roi_size, radial_cutoff=radial_cutoff)
+    fft_out = _compute_log_fft_high_ratio(outer_gray, roi_size=roi_size, radial_cutoff=radial_cutoff)
+    fft_ring_diff = float(fft_in - fft_out)
+
+    # 4. Lower-face (mouth/chin) vs upper-face (forehead/eyes) sharpness log-ratio
+    mid_y = max(1, fh // 2)
+    up_g = face_gray[:mid_y, cx0:cx1]
+    lo_g = face_gray[mid_y:, cx0:cx1]
+    up_lap = float(cv2.Laplacian(up_g, cv2.CV_64F).var()) if up_g.size else 1e-4
+    lo_lap = float(cv2.Laplacian(lo_g, cv2.CV_64F).var()) if lo_g.size else 1e-4
+    lu_lap_log = float(np.log((lo_lap + 1e-4) / (up_lap + 1e-4)))
+
+    return {
+        "lap_var_ratio": lap_ratio,
+        "noise_log_ratio": noise_log_ratio,
+        "log_fft_high_ratio": fft_in,
+        "fft_ring_diff": fft_ring_diff,
+        "lu_lap_log": lu_lap_log,
+    }
 
 
 def _score_from_features(
     features: Dict[str, Optional[float]],
     cfg: Dict[str, Any],
 ) -> Optional[float]:
-    """Apply frozen DEV median/IQR robust normalization and classical weights."""
+    """Apply frozen DEV authentic-reference two-branch classical scoring."""
+    score, _, _ = _score_and_agreement_from_features(features, cfg)
+    return score
+
+
+def _score_and_agreement_from_features(
+    features: Dict[str, Optional[float]],
+    cfg: Dict[str, Any],
+) -> Tuple[Optional[float], int, str]:
+    """Return (clipped_two_branch_score, agreeing_cues_count, active_branch).
+
+    Evaluates two complementary classical branches calibrated on authentic DEV videos:
+      1. smoothing_suppression: detects neural smoothing / high-frequency suppression
+         (e.g., autoencoder Deepfakes, NeuralTextures).
+      2. sharpening_reenactment: detects over-sharpened 3D warps and lower-face
+         expression reenactment (e.g., FaceSwap, Face2Face).
+    """
     norm = cfg["robust_normalization_dev"]
-    weights = cfg["feature_weights"]
+    reg = cfg.get("regularization", {})
+    z_clip = float(reg.get("z_score_clip", 2.5))
     required = [
         "lap_var_ratio_mean",
+        "noise_log_ratio_mean",
         "log_fft_high_ratio_mean",
         "log_fft_high_ratio_std",
-        "face_flow_jitter_std",
+        "fft_ring_diff_mean",
+        "lu_lap_log_mean",
     ]
     if any(features.get(k) is None or np.isnan(float(features[k])) for k in required):
-        return None
+        return None, 0, "none"
 
-    z_lap = (norm["lap_var_ratio_mean"]["median"] - float(features["lap_var_ratio_mean"])) / norm["lap_var_ratio_mean"]["iqr"]
-    z_fft = (norm["log_fft_high_ratio_mean"]["median"] - float(features["log_fft_high_ratio_mean"])) / norm["log_fft_high_ratio_mean"]["iqr"]
-    z_fft_std = (norm["log_fft_high_ratio_std"]["median"] - float(features["log_fft_high_ratio_std"])) / norm["log_fft_high_ratio_std"]["iqr"]
-    z_flow = (float(features["face_flow_jitter_std"]) - norm["face_flow_jitter_std"]["median"]) / norm["face_flow_jitter_std"]["iqr"]
+    def _z(key: str, sign: float) -> float:
+        val = sign * (float(features[key]) - norm[key]["median"]) / norm[key]["iqr"]
+        return float(np.clip(val, -z_clip, z_clip)) if z_clip > 0 else float(val)
 
-    score = (
-        weights["lap_var_ratio_mean"] * z_lap
-        + weights["log_fft_high_ratio_mean"] * z_fft
-        + weights["log_fft_high_ratio_std"] * z_fft_std
-        + weights["face_flow_jitter_std"] * z_flow
+    branches = cfg.get("two_branch_weights", {})
+    w_smooth = branches.get(
+        "smoothing_suppression",
+        {
+            "log_fft_high_ratio_mean": 0.40,
+            "noise_log_ratio_mean": 0.25,
+            "lap_var_ratio_mean": 0.25,
+            "log_fft_high_ratio_std": 0.10,
+        },
     )
-    return round(float(score), 5)
+    w_sharp = branches.get(
+        "sharpening_reenactment",
+        {
+            "fft_ring_diff_mean": 0.35,
+            "lu_lap_log_mean": 0.30,
+            "lap_var_ratio_mean": 0.20,
+            "log_fft_high_ratio_mean": 0.15,
+        },
+    )
+
+    b1_cues = [
+        _z("log_fft_high_ratio_mean", -1.0),
+        _z("noise_log_ratio_mean", -1.0),
+        _z("lap_var_ratio_mean", -1.0),
+        _z("log_fft_high_ratio_std", -1.0),
+    ]
+    b1_score = (
+        w_smooth["log_fft_high_ratio_mean"] * b1_cues[0]
+        + w_smooth["noise_log_ratio_mean"] * b1_cues[1]
+        + w_smooth["lap_var_ratio_mean"] * b1_cues[2]
+        + w_smooth["log_fft_high_ratio_std"] * b1_cues[3]
+    )
+    b1_agree = sum(c > 0.0 for c in b1_cues[:3])
+
+    b2_cues = [
+        _z("fft_ring_diff_mean", +1.0),
+        _z("lu_lap_log_mean", +1.0),
+        _z("lap_var_ratio_mean", +1.0),
+        _z("log_fft_high_ratio_mean", +1.0),
+    ]
+    b2_score = (
+        w_sharp["fft_ring_diff_mean"] * b2_cues[0]
+        + w_sharp["lu_lap_log_mean"] * b2_cues[1]
+        + w_sharp["lap_var_ratio_mean"] * b2_cues[2]
+        + w_sharp["log_fft_high_ratio_mean"] * b2_cues[3]
+    )
+    b2_agree = sum(c > 0.0 for c in b2_cues[:3])
+
+    if b1_score >= b2_score:
+        return round(float(b1_score), 5), int(b1_agree), "smoothing_suppression"
+    return round(float(b2_score), 5), int(b2_agree), "sharpening_reenactment"
 
 
-def _init_face_detector() -> Tuple[Optional[Any], ClassicalFaceAnalyzer, str]:
-    fallback = ClassicalFaceAnalyzer()
+def _init_face_detector() -> Tuple[Optional[Any], Optional[Any], str]:
+    yunet = None
     haar = None
-    backend = fallback.backend
+    backend = "none"
+    if LOCAL_YUNET_PATH.exists() and hasattr(cv2, "FaceDetectorYN_create"):
+        yunet = cv2.FaceDetectorYN_create(
+            str(LOCAL_YUNET_PATH), "", (320, 320), score_threshold=0.6, nms_threshold=0.3, top_k=5
+        )
+        backend = "opencv_yunet"
     if hasattr(cv2, "CascadeClassifier"):
         candidates: List[Path] = []
         if hasattr(cv2, "data") and hasattr(cv2.data, "haarcascades"):
@@ -172,9 +340,10 @@ def _init_face_detector() -> Tuple[Optional[Any], ClassicalFaceAnalyzer, str]:
                 c = cv2.CascadeClassifier(str(cand))
                 if not c.empty():
                     haar = c
-                    backend = "opencv_haar_cascade"
+                    if backend == "none":
+                        backend = "opencv_haar_cascade"
                     break
-    return haar, fallback, backend
+    return haar, yunet, backend
 
 
 def detect_ai_face_manipulation(
@@ -266,27 +435,46 @@ def detect_ai_face_manipulation(
             error="InsufficientFrames",
         )
 
-    haar, fallback, backend = _init_face_detector()
+    haar, yunet, backend = _init_face_detector()
     lap_indices = set(np.linspace(0, max(total_frames - 1, 0), n_lap).astype(int).tolist())
     pair_starts = sorted(set(np.linspace(0, max(total_frames - 2, 0), n_pairs).astype(int).tolist()))
     pair_set = set(pair_starts)
     all_targets = sorted(lap_indices | pair_set)
 
     lap_ratios: List[float] = []
+    noise_log_ratios: List[float] = []
     fft_vals: List[float] = []
+    fft_ring_diffs: List[float] = []
+    lu_lap_logs: List[float] = []
     flow_mags: List[float] = []
     per_frame_evidence: List[Dict[str, Any]] = []
 
     norm = cfg["robust_normalization_dev"]
-    w = cfg["feature_weights"]
+    onnx_cfg = cfg.get("onnx_model", {})
+    onnx_file = cfg_path.parent / str(onnx_cfg.get("filename", DEFAULT_ONNX_MODEL_PATH.name))
+    onnx_net = _load_onnx_net(onnx_file) if cfg.get("deep_learning_used", False) else None
+    max_crops = int(onnx_cfg.get("max_crops", 8))
+    crop_probs: List[float] = []
+
+    needed_indices = set(all_targets) | {i + 1 for i in pair_set}
+    max_needed = max(needed_indices) if needed_indices else 0
+    decoded_bgr: Dict[int, np.ndarray] = {}
+    decoded_gray: Dict[int, np.ndarray] = {}
+    for cur_idx in range(max_needed + 1):
+        if not cap.grab():
+            break
+        if cur_idx in needed_indices:
+            ok_ret, frame_bgr = cap.retrieve()
+            if ok_ret and frame_bgr is not None:
+                decoded_bgr[cur_idx] = frame_bgr
+                decoded_gray[cur_idx] = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+    cap.release()
 
     for idx in all_targets:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, int(idx))
-        ok1, f1 = cap.read()
-        if not ok1 or f1 is None:
+        g1 = decoded_gray.get(int(idx))
+        if g1 is None:
             continue
-        g1 = cv2.cvtColor(f1, cv2.COLOR_BGR2GRAY)
-        bbox = _detect_face_bbox(g1, f1, haar, fallback)
+        bbox = _detect_face_bbox(g1, haar, bgr=decoded_bgr.get(int(idx)), yunet=yunet)
         if bbox is None:
             continue
 
@@ -295,25 +483,29 @@ def detect_ai_face_manipulation(
         if face_g1.size == 0:
             continue
 
-        frame_lap: Optional[float] = None
-        frame_fft: Optional[float] = None
+        cues = _compute_spatial_face_cues(g1, bbox, roi_size=roi_size, radial_cutoff=radial_cutoff)
+        if cues is None:
+            continue
 
-        if idx in lap_indices:
-            lr = _compute_lap_var_ratio(g1, bbox)
-            if lr is not None:
-                lap_ratios.append(lr)
-                frame_lap = lr
+        frame_lap = cues["lap_var_ratio"]
+        frame_fft = cues["log_fft_high_ratio"]
+        lap_ratios.append(frame_lap)
+        noise_log_ratios.append(cues["noise_log_ratio"])
+        fft_vals.append(frame_fft)
+        fft_ring_diffs.append(cues["fft_ring_diff"])
+        lu_lap_logs.append(cues["lu_lap_log"])
+
+        crop_prob: Optional[float] = None
+        if onnx_net is not None and len(crop_probs) < max_crops and int(idx) in decoded_bgr:
+            crop_prob = _predict_crop_fake_prob(decoded_bgr[int(idx)], bbox, onnx_net, onnx_cfg)
+            if crop_prob is not None:
+                crop_probs.append(crop_prob)
 
         if idx in pair_set:
-            ok2, f2 = cap.read()
-            if ok2 and f2 is not None:
-                g2 = cv2.cvtColor(f2, cv2.COLOR_BGR2GRAY)
+            g2 = decoded_gray.get(int(idx) + 1)
+            if g2 is not None:
                 face_g2 = g2[y : y + fh, x : x + fw]
                 if face_g2.size > 0:
-                    fft_r = _compute_log_fft_high_ratio(face_g1, roi_size=roi_size, radial_cutoff=radial_cutoff)
-                    fft_vals.append(fft_r)
-                    frame_fft = fft_r
-
                     r1 = cv2.resize(face_g1, (roi_size, roi_size), interpolation=cv2.INTER_AREA)
                     r2 = cv2.resize(face_g2, (roi_size, roi_size), interpolation=cv2.INTER_AREA)
                     flow = cv2.calcOpticalFlowFarneback(
@@ -322,19 +514,23 @@ def detect_ai_face_manipulation(
                     mag, _ = cv2.cartToPolar(flow[..., 0], flow[..., 1])
                     flow_mags.append(float(mag.mean()))
 
-        # Per-frame suspiciousness score (for evidence frame ranking & bbox visualization)
-        frame_score = 0.0
-        reasons = []
-        if frame_lap is not None:
-            zl = (norm["lap_var_ratio_mean"]["median"] - frame_lap) / norm["lap_var_ratio_mean"]["iqr"]
-            frame_score += w["lap_var_ratio_mean"] * zl
-            if frame_lap < norm["lap_var_ratio_mean"]["median"]:
-                reasons.append(f"inner/outer Laplacian ratio={frame_lap:.3f}")
-        if frame_fft is not None:
-            zf = (norm["log_fft_high_ratio_mean"]["median"] - frame_fft) / norm["log_fft_high_ratio_mean"]["iqr"]
-            frame_score += w["log_fft_high_ratio_mean"] * zf
-            if frame_fft < norm["log_fft_high_ratio_mean"]["median"]:
-                reasons.append(f"face log-FFT high-freq ratio={frame_fft:.4f}")
+        if crop_prob is not None:
+            frame_score = crop_prob
+            reasons = [f"efficientnet_b0 fake_prob={crop_prob:.3f}", f"lap_ratio={frame_lap:.3f}"]
+        else:
+            z_lap = (frame_lap - norm["lap_var_ratio_mean"]["median"]) / norm["lap_var_ratio_mean"]["iqr"]
+            z_fft = (frame_fft - norm["log_fft_high_ratio_mean"]["median"]) / norm["log_fft_high_ratio_mean"]["iqr"]
+            z_frd = (cues["fft_ring_diff"] - norm["fft_ring_diff_mean"]["median"]) / norm["fft_ring_diff_mean"]["iqr"]
+            z_lu = (cues["lu_lap_log"] - norm["lu_lap_log_mean"]["median"]) / norm["lu_lap_log_mean"]["iqr"]
+            frame_score = max(
+                0.5 * (-z_lap) + 0.5 * (-z_fft),
+                0.4 * z_frd + 0.35 * z_lu + 0.25 * z_lap,
+            )
+            reasons = [
+                f"lap_ratio={frame_lap:.3f}",
+                f"fft_ring_diff={cues['fft_ring_diff']:.4f}",
+                f"lu_lap_log={cues['lu_lap_log']:.3f}",
+            ]
 
         per_frame_evidence.append(
             {
@@ -348,12 +544,13 @@ def detect_ai_face_manipulation(
             }
         )
 
-    cap.release()
-
     features: Dict[str, Any] = {
         "lap_var_ratio_mean": round(float(np.mean(lap_ratios)), 5) if lap_ratios else None,
+        "noise_log_ratio_mean": round(float(np.mean(noise_log_ratios)), 5) if noise_log_ratios else None,
         "log_fft_high_ratio_mean": round(float(np.mean(fft_vals)), 5) if fft_vals else None,
         "log_fft_high_ratio_std": round(float(np.std(fft_vals)), 5) if len(fft_vals) >= 2 else None,
+        "fft_ring_diff_mean": round(float(np.mean(fft_ring_diffs)), 5) if fft_ring_diffs else None,
+        "lu_lap_log_mean": round(float(np.mean(lu_lap_logs)), 5) if lu_lap_logs else None,
         "face_flow_jitter_std": round(float(np.std(np.diff(flow_mags))), 5) if len(flow_mags) >= 2 else None,
         "valid_face_pairs": len(flow_mags),
         "laplacian_face_frames": len(lap_ratios),
@@ -370,35 +567,69 @@ def detect_ai_face_manipulation(
             features=features,
         )
 
-    score = _score_from_features(features, cfg)
-    if score is None:
-        return _inconclusive_response(
-            reason="Could not compute all configured classical face features.",
-            backend=backend,
-            features=features,
-        )
-
     low_thr = float(thresholds["low_threshold"])
     high_thr = float(thresholds["high_threshold"])
 
-    if score >= high_thr:
-        verdict = STATUS_SUSPICIOUS
-        reason = (
-            f"Uncalibrated composite indicator ({score:.4f}) >= high_threshold ({high_thr:.4f}); "
-            "face ROI exhibits classical blur/high-frequency suppression indicators."
-        )
-    elif score < low_thr:
-        verdict = STATUS_CLEAN
-        reason = (
-            f"Uncalibrated composite indicator ({score:.4f}) < low_threshold ({low_thr:.4f}); "
-            "no consistent classical face-manipulation indicators detected."
-        )
+    if onnx_net is not None and len(crop_probs) >= int(onnx_cfg.get("min_valid_crops", 3)):
+        score = round(float(np.mean(crop_probs)), 5)
+        features["efficientnet_mean_prob"] = score
+        features["efficientnet_crops_scored"] = len(crop_probs)
+        features["active_branch"] = "efficientnet_b0_onnx"
+        if score >= high_thr:
+            verdict = STATUS_SUSPICIOUS
+            reason = (
+                f"EfficientNet-B0 mean face manipulation probability ({score:.4f}) >= "
+                f"high_threshold ({high_thr:.4f}) across {len(crop_probs)} face crops."
+            )
+        elif score < low_thr:
+            verdict = STATUS_CLEAN
+            reason = (
+                f"EfficientNet-B0 mean face manipulation probability ({score:.4f}) < "
+                f"low_threshold ({low_thr:.4f}) across {len(crop_probs)} face crops."
+            )
+        else:
+            verdict = STATUS_INCONCLUSIVE
+            reason = (
+                f"EfficientNet-B0 mean probability ({score:.4f}) falls inside the Inconclusive band "
+                f"[{low_thr:.4f}, {high_thr:.4f})."
+            )
     else:
-        verdict = STATUS_INCONCLUSIVE
-        reason = (
-            f"Uncalibrated composite indicator ({score:.4f}) falls inside the Inconclusive band "
-            f"[{low_thr:.4f}, {high_thr:.4f})."
-        )
+        score, agreeing_cues, active_branch = _score_and_agreement_from_features(features, cfg)
+        if score is None:
+            return _inconclusive_response(
+                reason="Could not compute all configured face features.",
+                backend=backend,
+                features=features,
+            )
+
+        min_agreeing = int(cfg.get("regularization", {}).get("min_agreeing_cues", 2))
+        features["agreeing_cues"] = agreeing_cues
+        features["active_branch"] = active_branch
+
+        if score >= high_thr and agreeing_cues >= min_agreeing:
+            verdict = STATUS_SUSPICIOUS
+            reason = (
+                f"Uncalibrated composite indicator ({score:.4f}) >= high_threshold ({high_thr:.4f}) "
+                f"via {active_branch} branch with {agreeing_cues} agreeing cues."
+            )
+        elif score >= high_thr and agreeing_cues < min_agreeing:
+            verdict = STATUS_INCONCLUSIVE
+            reason = (
+                f"Composite indicator ({score:.4f}) exceeded high_threshold ({high_thr:.4f}) but only "
+                f"{agreeing_cues}/{min_agreeing} cues agreed; downgraded to Inconclusive to prevent single-feature false positives."
+            )
+        elif score < low_thr:
+            verdict = STATUS_CLEAN
+            reason = (
+                f"Uncalibrated composite indicator ({score:.4f}) < low_threshold ({low_thr:.4f}); "
+                "no consistent classical face-manipulation indicators detected."
+            )
+        else:
+            verdict = STATUS_INCONCLUSIVE
+            reason = (
+                f"Uncalibrated composite indicator ({score:.4f}) falls inside the Inconclusive band "
+                f"[{low_thr:.4f}, {high_thr:.4f})."
+            )
 
     # Surface top suspicious frames for evidence visualization when suspicious or inconclusive
     suspicious_frames = sorted(
@@ -490,16 +721,19 @@ def analyze_ai_face_manipulation(
             limitations=list(DOCUMENTED_LIMITATIONS),
         )
 
-    haar, fallback, backend = _init_face_detector()
+    haar, yunet, backend = _init_face_detector()
     lap_ratios: List[float] = []
+    noise_log_ratios: List[float] = []
     fft_vals: List[float] = []
+    fft_ring_diffs: List[float] = []
+    lu_lap_logs: List[float] = []
     flow_mags: List[float] = []
     prev_roi: Optional[np.ndarray] = None
     findings: List[FrameFinding] = []
 
     for rec in valid:
         gray = cv2.cvtColor(rec.image, cv2.COLOR_BGR2GRAY) if rec.image.ndim == 3 else rec.image
-        bbox = _detect_face_bbox(gray, rec.image, haar, fallback)
+        bbox = _detect_face_bbox(gray, haar, bgr=rec.image if rec.image.ndim == 3 else None, yunet=yunet)
         if bbox is None:
             prev_roi = None
             continue
@@ -508,11 +742,16 @@ def analyze_ai_face_manipulation(
         if face_g.size == 0:
             continue
 
-        lr = _compute_lap_var_ratio(gray, bbox)
-        if lr is not None:
-            lap_ratios.append(lr)
-        fft_r = _compute_log_fft_high_ratio(face_g, roi_size=roi_size, radial_cutoff=radial_cutoff)
+        cues = _compute_spatial_face_cues(gray, bbox, roi_size=roi_size, radial_cutoff=radial_cutoff)
+        if cues is None:
+            continue
+        lr = cues["lap_var_ratio"]
+        fft_r = cues["log_fft_high_ratio"]
+        lap_ratios.append(lr)
+        noise_log_ratios.append(cues["noise_log_ratio"])
         fft_vals.append(fft_r)
+        fft_ring_diffs.append(cues["fft_ring_diff"])
+        lu_lap_logs.append(cues["lu_lap_log"])
 
         cur_roi = cv2.resize(face_g, (roi_size, roi_size), interpolation=cv2.INTER_AREA)
         if prev_roi is not None:
@@ -527,7 +766,7 @@ def analyze_ai_face_manipulation(
                 timestamp_sec=rec.timestamp_sec,
                 method=method_name,
                 indicator_score=0.0,
-                reason=f"lap_var_ratio={lr:.3f}, log_fft_high_ratio={fft_r:.4f}" if lr is not None else "face analyzed",
+                reason=f"lap_var_ratio={lr:.3f}, fft_ring_diff={cues['fft_ring_diff']:.4f}",
                 measurements={"lap_var_ratio": lr, "log_fft_high_ratio": fft_r},
                 bbox=bbox,
                 localization_supported=True,
@@ -554,11 +793,17 @@ def analyze_ai_face_manipulation(
 
     features = {
         "lap_var_ratio_mean": float(np.mean(lap_ratios)),
+        "noise_log_ratio_mean": float(np.mean(noise_log_ratios)),
         "log_fft_high_ratio_mean": float(np.mean(fft_vals)),
         "log_fft_high_ratio_std": float(np.std(fft_vals)) if len(fft_vals) >= 2 else 0.0,
+        "fft_ring_diff_mean": float(np.mean(fft_ring_diffs)),
+        "lu_lap_log_mean": float(np.mean(lu_lap_logs)),
         "face_flow_jitter_std": float(np.std(np.diff(flow_mags))) if len(flow_mags) >= 2 else 0.0,
     }
-    score = _score_from_features(features, cfg) or 0.0
+    score_val, agreeing_cues, active_branch = _score_and_agreement_from_features(features, cfg)
+    score = score_val if score_val is not None else 0.0
+    features["agreeing_cues"] = agreeing_cues
+    features["active_branch"] = active_branch
     low_thr = float(cfg["decision_thresholds"]["low_threshold"])
     high_thr = float(cfg["decision_thresholds"]["high_threshold"])
 

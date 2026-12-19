@@ -33,8 +33,6 @@ from detection import (
     STATUS_SUSPICIOUS,
     analyze_copy_move,
     analyze_frame_manipulation,
-    analyze_splicing,
-    analyze_temporal_consistency,
 )
 from evaluation import compute_classification_metrics
 from video_processing import ExtractionConfig, extract_frames, extract_metadata
@@ -230,18 +228,11 @@ def _eval_detector_on_subset(
         t0 = time.perf_counter()
 
         meta = extract_metadata(row.path)
-        if detector_key == "splicing_noise_texture_color":
-            frames = extract_frames(row.path, ExtractionConfig(frame_step=6, max_frames=10), metadata=meta)
-            res = analyze_splicing(frames)
-        elif detector_key == "copy_move_sift_ransac":
+        if detector_key == "copy_move_sift_ransac":
             frames = extract_frames(row.path, ExtractionConfig(frame_step=8, max_frames=8), metadata=meta)
             res = analyze_copy_move(frames, video_path=row.path, fps=meta.fps)
         elif detector_key == "frame_manipulation_diff_hist_dhash":
             res = analyze_frame_manipulation(row.path, fps=meta.fps, max_frames=300)
-        elif detector_key == "temporal_optical_flow":
-            # Dense sampling (every 2nd frame) for optical-flow motion continuity
-            frames = extract_frames(row.path, ExtractionConfig(frame_step=2, max_frames=30), metadata=meta)
-            res = analyze_temporal_consistency(frames)
         else:
             raise ValueError(f"Unknown detector: {detector_key}")
 
@@ -319,10 +310,8 @@ def main() -> None:
         print(manifest.groupby(["category", "subtype"]).size().to_string())
 
         det_plan = [
-            ("splicing_noise_texture_color", "spatial_splicing"),
             ("copy_move_sift_ransac", "spatial_copy_move"),
             ("frame_manipulation_diff_hist_dhash", "temporal_frame_manipulation"),
-            ("temporal_optical_flow", "temporal_frame_manipulation"),
         ]
 
         summaries = []

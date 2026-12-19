@@ -22,14 +22,19 @@ from .evidence import (
 def detect_copy_move_in_frame(
     bgr: np.ndarray,
     feature_type: str = "sift",
-    ratio_thresh: float = 0.65,
-    min_spatial_dist: float = 40.0,
-    min_inliers: int = 10,
-    ransac_reproj_thresh: float = 3.0,
+    ratio_thresh: float = 0.72,
+    min_spatial_dist: Optional[float] = None,
+    min_inliers: int = 8,
+    ransac_reproj_thresh: float = 3.5,
     max_features: int = 3000,
 ) -> Dict[str, object]:
     """Detect within-frame cloned regions using SIFT or ORB + RANSAC."""
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY) if bgr.ndim == 3 else bgr
+    eff_min_dist = (
+        float(min_spatial_dist)
+        if min_spatial_dist is not None
+        else max(20.0, 0.06 * float(min(gray.shape[:2])))
+    )
 
     if feature_type.lower() == "orb":
         detector = cv2.ORB_create(nfeatures=max_features)
@@ -55,17 +60,27 @@ def detect_copy_move_in_frame(
 
     src_pts = []
     dst_pts = []
+    seen_pairs = set()
     for nbrs in knn:
         if len(nbrs) < 3:
             continue
         # nbrs[0] is the keypoint matched to itself
         m1, m2 = nbrs[1], nbrs[2]
         if m1.distance < ratio_thresh * m2.distance:
-            p = keypoints[m1.queryIdx].pt
-            q = keypoints[m1.trainIdx].pt
-            if float(np.hypot(p[0] - q[0], p[1] - q[1])) >= min_spatial_dist:
-                src_pts.append(p)
-                dst_pts.append(q)
+            i_idx, j_idx = int(m1.queryIdx), int(m1.trainIdx)
+            p = keypoints[i_idx].pt
+            q = keypoints[j_idx].pt
+            if float(np.hypot(p[0] - q[0], p[1] - q[1])) >= eff_min_dist:
+                # Canonicalize direction (p -> q with p < q) so symmetric self-matches
+                # do not compete as opposing translations inside RANSAC.
+                if (p[0], p[1]) > (q[0], q[1]):
+                    p, q = q, p
+                    i_idx, j_idx = j_idx, i_idx
+                pair_key = (i_idx, j_idx)
+                if pair_key not in seen_pairs:
+                    seen_pairs.add(pair_key)
+                    src_pts.append(p)
+                    dst_pts.append(q)
 
     empty["n_candidate_matches"] = len(src_pts)
     if len(src_pts) < min_inliers:
@@ -177,7 +192,7 @@ def analyze_copy_move(
     video_path: Optional[Union[str, Path]] = None,
     fps: float = 25.0,
     feature_type: str = "sift",
-    min_inliers: int = 10,
+    min_inliers: int = 8,
     min_flagged_frames: int = 2,
 ) -> DetectorResult:
     """Run within-frame and (optionally) cross-frame copy-move analysis."""

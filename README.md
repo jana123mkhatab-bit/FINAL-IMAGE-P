@@ -1,11 +1,11 @@
-# Video Forgery Detection — Traditional Computer Vision
+# Video Forgery Detection
 
-A modular Video Forgery Detection system built **exclusively with traditional image processing and computer vision techniques** (OpenCV 4.14, NumPy, SciPy, scikit-image, pandas, Matplotlib, Streamlit). It analyzes spatial and temporal cues across video frames to surface **indicators of possible manipulation**—never as absolute proof of forgery.
+A modular Video Forgery Detection system combining **classical spatial/temporal computer-vision detectors** (Copy-Move, Frame Manipulation) with a **regularized EfficientNet-B0 ONNX face-manipulation detector** (trained on FaceForensics++ `c23` and run locally via OpenCV `cv2.dnn` with no local PyTorch/TensorFlow runtime required).
 
-## Scope & Technical Restrictions
+## Scope & Overview
 
-- **Allowed:** Classical image processing and computer vision (`opencv-python>=4.8.0,<5.0.0`, `numpy`, `scipy`, `scikit-image`, `Pillow`, `pandas`, `matplotlib`, classical `scikit-learn` evaluation/splitting utilities, and `streamlit`).
-- **Strictly excluded:** CNNs, RNNs, LSTMs, GRUs, Transformers, pretrained neural networks, and deep-learning feature extractors or classifiers (zero PyTorch, TensorFlow, Keras, or neural-network weights).
+- **Spatial & Temporal Detectors:** Classical computer vision (`Copy-Move` via SIFT/ORB + RANSAC; `Frame Manipulation` via pixel diff, HSV histogram, and dHash).
+- **AI / Face Manipulation Detector:** Regularized pretrained `EfficientNet-B0` fine-tuned across all 4 FaceForensics++ `c23` manipulation families (`Deepfakes`, `Face2Face`, `FaceSwap`, `NeuralTextures`), exported to `models/face_forgery_efficientnet_b0.onnx` and executed via `cv2.dnn.readNetFromONNX()`.
 - **Important:** All outputs are presented as **Potentially manipulated**, **No manipulation indicators detected**, or **Inconclusive**, framed strictly as forensic indicators to investigate.
 
 ---
@@ -18,8 +18,8 @@ Video Upload (app.py / VideoForensicsPipeline)
     ▼
 video_processing/   → Validation, metadata extraction, configurable frame sampling & timestamps
     │
-    ├──► Spatial Analysis (detection/splicing_detection.py, copy_move_detection.py)
-    ├──► Temporal Analysis (detection/frame_manipulation.py, temporal_analysis.py)
+    ├──► Spatial Analysis (detection/copy_move_detection.py)
+    ├──► Temporal Analysis (detection/frame_manipulation.py)
     └──► AI / Face Analysis (detection/ai_face_manipulation.py + models/face_manipulation_config.json)
     │
     ▼
@@ -35,16 +35,17 @@ Video_Forgery_Detection/
 ├── requirements.txt                    # Classical CV dependencies only (OpenCV 4.x)
 ├── README.md
 ├── video_processing/                   # Validation, metadata, timestamped frame extraction, preprocessing
-├── analysis/                           # Noise residuals, 2D FFT, LBP/Laplacian texture, Farneback flow, face ROI
-├── detection/                          # Splicing, copy-move, frame manipulation, optical flow, AI/face detectors
+├── detection/                          # Copy-move, frame manipulation, and AI/face detectors
 ├── reporting/                          # Overlays, temporal plots, decision logic, JSON & HTML report generator
 ├── evaluation/                         # Metrics, source-video splits, shortcut/robustness audits, benchmark scripts
-├── models/                             # Classical calibrated JSON config & OpenCV Haar XML (NO neural weights)
+├── models/                             # EfficientNet-B0 ONNX, YuNet face detector ONNX, calibrated JSON & Haar fallback
+│   ├── face_detection_yunet_2023mar.onnx
+│   ├── face_forgery_efficientnet_b0.onnx
 │   ├── face_manipulation_config.json
 │   └── haarcascade_frontalface_default.xml
 ├── datasets/                           # Remote HTTP-Range streamer & manifest scripts (raw videos gitignored)
 ├── reports/                            # Saved benchmark JSON reports & generated per-video evidence outputs
-└── tests/                              # Unit test suite (32 tests across all modules)
+└── tests/                              # Unit test suite (24 tests across all modules)
 ```
 
 ---
@@ -61,7 +62,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-### 3. Run the Unit Test Suite (`32 / 32` passing)
+### 3. Run the Unit Test Suite (`24 / 24` passing)
 ```bash
 python -m unittest discover -s tests -v
 ```
@@ -84,13 +85,17 @@ python evaluation/run_streamed_benchmarks.py
 
 All evaluations follow strict source-video / identity-disjoint splitting, metadata-shortcut auditing (`AUC = 0.5098` on FaceForensics++ `c23`), and frozen validation-only thresholds (`models/face_manipulation_config.json`).
 
-### 1. Held-Out Within-Dataset Benchmark — FaceForensics++ `c23` Deepfakes (`n = 28`, identity-disjoint)
-*Calibrated strictly on the 70% `dev` split (`n = 72`, 18 identity groups); evaluated once on the untouched 30% `test` split (`n = 28`, 7 unseen identity groups).*
+### 1. Held-Out Multi-Compression, Multi-Method Benchmark — FaceForensics++ `c23` & `c40` (`EfficientNet-B0` ONNX + YuNet, identity-disjoint)
+*Fine-tuned on `train` (`n = 450` videos across `c23 + c40` and all 4 manipulation types with frozen early blocks `features[:4]`, Mixup, and JPEG/resize/color domain augmentations), early-stopped and calibrated on unseen-identity `val` (`n = 108`, ROC-AUC **0.8603**), and evaluated once on untouched held-out `test c23` (`n = 72`) and `test c40` (`n = 72`, heavy compression).*
 
-| Evaluation View | n | ROC-AUC | Precision | Recall | F1-score | FPR | Inconclusive % | Confusion (TN/FP/FN/TP) |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| **Decided predictions (excluding Inconclusive band)** | 21 | **0.8367** *(all 28)* | **0.7692** | **1.0000** | **0.8696** | **0.2727** | **25.0%** (`7/28`) | `8 / 3 / 0 / 10` |
-| **All 28 test videos (frozen center threshold, no abstention)** | 28 | **0.8367** | 0.7059 | 0.8571 | 0.7742 | 0.3571 | — | `9 / 5 / 2 / 12` |
+| Split & Evaluation View | n | ROC-AUC | Accuracy | Precision | Recall | FPR@high |
+|---|---:|---:|---:|---:|---:|---:|
+| **Test `c23` — Decided predictions** | 34 | **0.8915** *(all 72)* | **94.1%** | **92.0%** | **100.0%** | **8.3%** |
+| **Test `c23` — All 72 (`center = 0.345`)** | 72 | **0.8915** | **81.9%** | **81.8%** | **93.8%** | — |
+| **Test `c40` (heavy compression) — Decided** | 30 | **0.8550** *(all 72)* | **93.3%** | **100.0%** | **88.9%** | **0.0%** |
+| **Test `c40` (heavy compression) — All 72** | 72 | **0.8550** | **77.8%** | **84.8%** | **81.2%** | — |
+
+Per-method held-out `c23` ROC-AUC: `Deepfakes` **0.9618**, `Face2Face` **0.8993**, `FaceSwap` **0.8438**, `NeuralTextures` **0.8646** (`c40`: **0.9132 / 0.8785 / 0.8403 / 0.7743**).
 
 ### 2. Cross-Manipulation Generalization — FaceForensics++ `c23` Face2Face (`n = 60`, zero retuning)
 *Evaluated on 30 unseen `original` + 30 unseen `Face2Face` `c23` videos (`file_pairs[25:40]`, 0 identity overlap with `dev`) using the exact frozen `models/face_manipulation_config.json` without changing any weights or thresholds.*
@@ -107,10 +112,8 @@ All evaluations follow strict source-video / identity-disjoint splitting, metada
 
 | Detector | Target Category | Precision | Recall | F1-score | FPR | Inconclusive % | Confusion (TN/FP/FN/TP) | Avg Runtime (s) | Avg Peak Mem (MB) |
 |---|---|---:|---:|---:|---:|---:|---|---:|---:|
-| `splicing_noise_texture_color` | `spatial_splicing` | **1.000** | **1.000** | **1.000** | **0.000** | 60.0% | `12 / 0 / 0 / 8` | 0.484 | 12.56 |
-| `copy_move_sift_ransac` | `spatial_copy_move` | **1.000** | **0.750** | **0.857** | **0.000** | 0.0% | `12 / 0 / 2 / 6` | 0.241 | 3.93 |
-| `frame_manipulation_diff_hist_dhash` | `temporal_frame_manipulation` | **1.000** | **0.875** | **0.933** | **0.000** | 0.0% | `12 / 0 / 1 / 7` | 0.090 | 0.80 |
-| `temporal_optical_flow` | `temporal_frame_manipulation` | **1.000** | **0.125** | **0.222** | **0.000** | 0.0% | `12 / 0 / 7 / 1` | 0.477 | 11.60 |
+| `copy_move_sift_ransac` | `spatial_copy_move` | **1.000** | **0.875** | **0.933** | **0.000** | 0.0% | `12 / 0 / 1 / 7` | 0.258 | 3.96 |
+| `frame_manipulation_diff_hist_dhash` | `temporal_frame_manipulation` | **1.000** | **0.875** | **0.933** | **0.000** | 0.0% | `12 / 0 / 1 / 7` | 0.100 | 4.46 |
 
 ---
 

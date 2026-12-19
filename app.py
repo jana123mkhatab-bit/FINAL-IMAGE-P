@@ -34,13 +34,13 @@ def _format_metric(val: Any) -> str:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Video Forgery Detection (Classical CV)", layout="wide")
+    st.set_page_config(page_title="Video Forgery Detection", layout="wide")
 
-    st.title("Video Forgery Detection — Traditional Computer Vision")
+    st.title("Video Forgery Detection")
     st.caption(
-        "Uses classical image processing and computer vision only (no CNNs, RNNs, Transformers, "
-        "or pretrained deep-learning models). Findings are forensic indicators to investigate—not "
-        "absolute proof of forgery."
+        "Combines classical spatial/temporal detectors (Copy-Move, Frame Manipulation) with a "
+        "regularized EfficientNet-B0 ONNX face-manipulation detector (run via OpenCV DNN). "
+        "Findings are forensic indicators to investigate—not absolute proof of forgery."
     )
 
     with st.sidebar:
@@ -49,9 +49,9 @@ def main() -> None:
         max_frames = st.slider("Max sampled frames", 10, 120, 40, 5)
         frame_scan_limit = st.slider("Temporal scan limit (frames)", 100, 1500, 600, 100)
         cm_feature = st.selectbox("Copy-move feature descriptor", ["sift", "orb"])
-        enable_spatial = st.checkbox("Spatial analysis (Splicing & Copy-Move)", value=True)
-        enable_temporal = st.checkbox("Temporal analysis (Frame & Optical Flow)", value=True)
-        enable_ai_face = st.checkbox("AI / Face analysis (Handcrafted features)", value=True)
+        enable_spatial = st.checkbox("Spatial analysis (Copy-Move)", value=True)
+        enable_temporal = st.checkbox("Temporal analysis (Frame Manipulation)", value=True)
+        enable_ai_face = st.checkbox("AI / Face analysis (EfficientNet-B0 ONNX)", value=True)
 
     uploaded = st.file_uploader(
         "Upload a video file", type=["mp4", "avi", "mov", "mkv", "webm"]

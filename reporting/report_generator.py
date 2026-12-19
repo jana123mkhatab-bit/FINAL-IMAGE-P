@@ -10,7 +10,6 @@ from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional, Sequence, Union
 
-import cv2
 import numpy as np
 
 from detection import (
@@ -21,8 +20,6 @@ from detection import (
     analyze_ai_face_manipulation,
     analyze_copy_move,
     analyze_frame_manipulation,
-    analyze_splicing,
-    analyze_temporal_consistency,
 )
 from video_processing import (
     ExtractionConfig,
@@ -164,7 +161,6 @@ class VideoForensicsPipeline:
 
         results: List[DetectorResult] = []
         if self.config.enable_spatial:
-            results.append(analyze_splicing(sampled_frames))
             results.append(
                 analyze_copy_move(
                     sampled_frames,
@@ -179,7 +175,6 @@ class VideoForensicsPipeline:
                     p, fps=metadata.fps, max_frames=self.config.frame_scan_limit
                 )
             )
-            results.append(analyze_temporal_consistency(sampled_frames))
         if self.config.enable_ai_face:
             results.append(analyze_ai_face_manipulation(sampled_frames, video_path=p))
 
@@ -210,15 +205,12 @@ class VideoForensicsPipeline:
             evidence_files = save_finding_visualizations(
                 frames_by_idx, results, out / "evidence_frames"
             )
-            diff_series = None
-            flow_series = None
-            for r in results:
-                if "pixel_diff_series" in r.metrics:
-                    diff_series = r.metrics["pixel_diff_series"]
-                if "flow_magnitude_series" in r.metrics:
-                    flow_series = r.metrics["flow_magnitude_series"]
+            diff_series = next(
+                (r.metrics["pixel_diff_series"] for r in results if "pixel_diff_series" in r.metrics),
+                None,
+            )
             temporal_plot_path = save_temporal_plot(
-                diff_series, flow_series, out / "temporal_diagnostics.png"
+                diff_series, None, out / "temporal_diagnostics.png"
             )
 
         report: Dict[str, Any] = {

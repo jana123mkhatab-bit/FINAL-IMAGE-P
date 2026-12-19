@@ -10,11 +10,9 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from analysis import ClassicalFaceAnalyzer
 from detection import (
     STATUS_INCONCLUSIVE,
     analyze_copy_move,
-    analyze_splicing,
     detect_copy_move_in_frame,
 )
 from evaluation import audit_metadata_shortcut, run_robustness_audit
@@ -23,38 +21,7 @@ from tests.test_reporting import _make_video
 from video_processing import FrameRecord
 
 
-def _draw_synthetic_face(bgr_tone: tuple[int, int, int]) -> np.ndarray:
-    """Draw a frontal oval head with paired eyes in an arbitrary color tone."""
-    img = np.full((240, 320, 3), 230, dtype=np.uint8)
-    # Oval face
-    cv2.ellipse(img, (160, 120), (50, 65), 0, 0, 360, bgr_tone, -1)
-    cv2.ellipse(img, (160, 120), (50, 65), 0, 0, 360, (40, 40, 40), 2)
-    # Eyes (darker than face tone regardless of skin color)
-    eye_col = tuple(max(0, int(c * 0.2)) for c in bgr_tone)
-    cv2.circle(img, (140, 102), 7, eye_col, -1)
-    cv2.circle(img, (180, 102), 7, eye_col, -1)
-    # Mouth
-    cv2.ellipse(img, (160, 152), (16, 6), 0, 0, 180, eye_col, 2)
-    return img
-
-
 class TestBiasMitigation(unittest.TestCase):
-    def test_face_detector_is_skin_color_invariant(self) -> None:
-        analyzer = ClassicalFaceAnalyzer()
-        analyzer.face_cascade = None
-        analyzer.eye_cascade = None
-        # Test light, medium, dark, and non-skin (blue) tones — luminance-symmetry
-        # fallback should detect all equally without skin-hue thresholds.
-        tones = [
-            (180, 200, 230),  # light warm
-            (100, 130, 170),  # medium
-            (55, 70, 95),     # dark
-            (200, 140, 90),   # non-skin blue tint
-        ]
-        detections = [analyzer._detect_face_luminance_fallback(_draw_synthetic_face(t)) for t in tones]
-        for tone, bbox in zip(tones, detections):
-            self.assertIsNotNone(bbox, f"Missed frontal face for tone {tone}")
-
     def test_periodic_texture_does_not_trigger_copy_move(self) -> None:
         # Global repeating brick/tile-like pattern spanning the entire frame
         tile = np.zeros((32, 32, 3), dtype=np.uint8)
@@ -65,14 +32,7 @@ class TestBiasMitigation(unittest.TestCase):
         res = detect_copy_move_in_frame(grid, min_inliers=8)
         self.assertFalse(res["flagged"])
 
-    def test_low_resolution_or_smooth_returns_inconclusive(self) -> None:
-        # Tiny low-resolution frames -> splicing returns Inconclusive
-        tiny_recs = [
-            FrameRecord(i, i * 0.5, np.full((64, 64, 3), 128, dtype=np.uint8))
-            for i in range(4)
-        ]
-        self.assertEqual(analyze_splicing(tiny_recs).status, STATUS_INCONCLUSIVE)
-
+    def test_smooth_frames_return_inconclusive(self) -> None:
         # Smooth textureless frames (<30 keypoints) -> copy-move returns Inconclusive
         smooth_recs = [
             FrameRecord(i, i * 0.5, np.full((240, 320, 3), 120 + i, dtype=np.uint8))

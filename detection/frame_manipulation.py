@@ -60,6 +60,7 @@ def analyze_frame_manipulation(
     pixel_diffs: List[float] = []
     hist_diffs: List[float] = []
     hash_dists: List[int] = []
+    small_grays: List[np.ndarray] = []
 
     frame_count = 0
     while frame_count < max_frames:
@@ -77,6 +78,7 @@ def analyze_frame_manipulation(
             hist_diffs.append(float(np.abs(hist - prev_hist).sum()))
             hash_dists.append(int((dhash != prev_hash).sum()))
 
+        small_grays.append(small_gray)
         prev_gray = small_gray
         prev_hist = hist
         prev_hash = dhash
@@ -99,13 +101,15 @@ def analyze_frame_manipulation(
 
     s_diff = pd.Series(diffs)
     med = s_diff.rolling(window, center=True, min_periods=3).median().to_numpy()
-    mad = (
+    raw_mad = (
         pd.Series(np.abs(diffs - med))
         .rolling(window, center=True, min_periods=3)
         .median()
         .to_numpy()
-        + 1e-3
     )
+    # Floor MAD to prevent z-score blowup on low-motion steady camera segments
+    mad = np.maximum(raw_mad, np.maximum(0.08 * med, 0.15))
+    hmed = pd.Series(hdiffs).rolling(window, center=True, min_periods=3).median().to_numpy()
 
     findings: List[FrameFinding] = []
     dup_indices: List[int] = []
@@ -138,31 +142,45 @@ def analyze_frame_manipulation(
                 )
             )
 
-        # Abrupt discontinuity (possible frame drop, cut, or frame insertion)
+        # Abrupt discontinuity (possible frame drop, splice, or frame insertion/reorder)
         z_score = float((d - med[i]) / (1.4826 * mad[i]))
-        if z_score > jump_z_thresh and d > 1.5 * med[i] and d > 2.0:
-            jump_indices.append(f_idx)
-            score = min(1.0, z_score / (jump_z_thresh * 2.5))
-            findings.append(
-                FrameFinding(
-                    frame_index=f_idx,
-                    timestamp_sec=ts,
-                    method="frame_discontinuity_check",
-                    indicator_score=score,
-                    reason=(
-                        f"Abrupt temporal jump (z={z_score:.2f}, pixel diff={d:.2f} vs "
-                        f"local median={med[i]:.2f}, dHash dist={int(hdists[i])})."
-                    ),
-                    measurements={
-                        "pixel_mad": round(float(d), 4),
-                        "local_median_mad": round(float(med[i]), 4),
-                        "z_score": round(z_score, 3),
-                        "hist_l1_diff": round(float(hdiffs[i]), 4),
-                        "dhash_hamming": int(hdists[i]),
-                    },
-                    localization_supported=False,
+        corroborated = (hdists[i] >= 2) or (hdiffs[i] > max(1.8 * float(hmed[i]), 0.08))
+        if z_score > jump_z_thresh and d > max(1.6 * float(med[i]), 2.5) and corroborated:
+            # Editorial hard scene-cut guard: a full scene change (very large pixel + dHash
+            # jump) that never returns near the prior scene within the next 10 frames is
+            # likely a legitimate editorial cut rather than a short inserted/reordered clip.
+            is_hard_editorial_cut = False
+            if d > 35.0 and hdists[i] >= 20 and 0 < f_idx < len(small_grays) - 1:
+                lookahead = small_grays[f_idx + 1 : min(len(small_grays), f_idx + 12)]
+                min_return = min(
+                    float(np.abs(fr - small_grays[f_idx - 1]).mean()) for fr in lookahead
                 )
-            )
+                if min_return > 22.0:
+                    is_hard_editorial_cut = True
+
+            if not is_hard_editorial_cut:
+                jump_indices.append(f_idx)
+                score = min(1.0, z_score / (jump_z_thresh * 2.5))
+                findings.append(
+                    FrameFinding(
+                        frame_index=f_idx,
+                        timestamp_sec=ts,
+                        method="frame_discontinuity_check",
+                        indicator_score=score,
+                        reason=(
+                            f"Abrupt temporal jump (z={z_score:.2f}, pixel diff={d:.2f} vs "
+                            f"local median={med[i]:.2f}, dHash dist={int(hdists[i])})."
+                        ),
+                        measurements={
+                            "pixel_mad": round(float(d), 4),
+                            "local_median_mad": round(float(med[i]), 4),
+                            "z_score": round(z_score, 3),
+                            "hist_l1_diff": round(float(hdiffs[i]), 4),
+                            "dhash_hamming": int(hdists[i]),
+                        },
+                        localization_supported=False,
+                    )
+                )
 
     if dup_indices or jump_indices:
         status = STATUS_SUSPICIOUS

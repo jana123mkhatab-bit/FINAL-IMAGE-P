@@ -30,8 +30,6 @@ from detection import (
     STATUS_SUSPICIOUS,
     analyze_copy_move,
     analyze_frame_manipulation,
-    analyze_splicing,
-    analyze_temporal_consistency,
 )
 from video_processing import ExtractionConfig, extract_frames, extract_metadata
 
@@ -54,28 +52,22 @@ def list_compact_zip_videos(url: str, max_file_mb: float = 20.0) -> List[Tuple[s
 
 
 def evaluate_video_classical(video_path: Path) -> Dict[str, Any]:
-    """Run spatial + temporal classical detectors on one video."""
+    """Run active spatial + temporal classical detectors on one video."""
     meta = extract_metadata(video_path)
     frames = extract_frames(
         video_path,
         ExtractionConfig(sample_every_sec=0.5, max_frames=12),
         metadata=meta,
     )
-    sp = analyze_splicing(frames)
     cm = analyze_copy_move(frames, video_path=video_path, fps=meta.fps)
     fm = analyze_frame_manipulation(video_path, fps=meta.fps, max_frames=350)
-    tf = analyze_temporal_consistency(frames)
     return {
-        "splicing_status": sp.status,
-        "splicing_score": sp.indicator_score,
         "copy_move_status": cm.status,
         "copy_move_score": cm.indicator_score,
         "frame_manip_status": fm.status,
         "frame_manip_score": fm.indicator_score,
-        "optical_flow_status": tf.status,
-        "optical_flow_score": tf.indicator_score,
         "any_spatial_or_temporal_suspicious": int(
-            STATUS_SUSPICIOUS in {sp.status, cm.status, fm.status, tf.status}
+            STATUS_SUSPICIOUS in {cm.status, fm.status}
         ),
     }
 
@@ -134,9 +126,7 @@ def run_csvted_benchmark(n_per_cat: int = 5) -> Dict[str, Any]:
         "n_videos_evaluated": int(len(df)),
         "counts_by_category": df["category"].value_counts().to_dict(),
         "copy_move_detector": summarize_binary(df, "copy_move_status", "copy_move"),
-        "splicing_detector": summarize_binary(df, "splicing_status", "splicing"),
         "frame_manip_on_deletion": summarize_binary(df, "frame_manip_status", "frame_deletion"),
-        "optical_flow_on_deletion": summarize_binary(df, "optical_flow_status", "frame_deletion"),
     }
 
 
@@ -196,9 +186,7 @@ def run_videosham_benchmark(n_pairs: int = 5) -> Dict[str, Any]:
             "f1": f1,
             "fpr": fpr,
         },
-        "splicing_only": summarize_binary(df, "splicing_status", "manipulated"),
         "frame_manip_only": summarize_binary(df, "frame_manip_status", "manipulated"),
-        "optical_flow_only": summarize_binary(df, "optical_flow_status", "manipulated"),
     }
 
 

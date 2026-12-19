@@ -3,160 +3,34 @@
   "is_synthetic": true,
   "deep_learning_used": false,
   "note": "Controlled synthetic & perturbation verification set (derived from real original_035.mp4 plus 3 procedural moving scenes). Reported strictly separately from genuine benchmarks (CSVTED, VideoSham, FaceForensics++).",
-  "total_runtime_sec": 28.48,
+  "total_runtime_sec": 9.79,
   "detectors": [
-    {
-      "detector_name": "splicing_noise_texture_color",
-      "target_category": "spatial_splicing",
-      "n_authentic": 12,
-      "n_manipulated": 8,
-      "precision": 1.0,
-      "recall": 1.0,
-      "f1_score": 1.0,
-      "fpr": 0.0,
-      "inconclusive_pct": 60.0,
-      "confusion_matrix": {
-        "tn": 12,
-        "fp": 0,
-        "fn": 0,
-        "tp": 8
-      },
-      "roc_auc": 1.0,
-      "avg_runtime_sec": 0.4838,
-      "avg_peak_mem_mb": 12.56,
-      "failure_and_inconclusive_cases": [
-        {
-          "video_id": "auth_real_orig035_clean",
-          "subtype": "unedited",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.1542,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_real_orig035_bright",
-          "subtype": "brightness_plus20",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.1556,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_real_orig035_recomp",
-          "subtype": "resize_recomp",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.1374,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_a_clean",
-          "subtype": "unedited",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.3307,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_a_bright",
-          "subtype": "brightness_plus20",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.3299,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_a_recomp",
-          "subtype": "resize_recomp",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.2627,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_b_clean",
-          "subtype": "unedited",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.2651,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_b_bright",
-          "subtype": "brightness_plus20",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.2646,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_b_recomp",
-          "subtype": "resize_recomp",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.2196,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_c_clean",
-          "subtype": "unedited",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.3578,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_c_bright",
-          "subtype": "brightness_plus20",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.3505,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        },
-        {
-          "video_id": "auth_scene_c_recomp",
-          "subtype": "resize_recomp",
-          "label": 0,
-          "status": "Inconclusive",
-          "indicator_score": 0.3175,
-          "summary": "10 of 10 frames had insufficient resolution or heavily suppressed noise residuals (possible heavy compression/smoothing); splicing result is inconclusive."
-        }
-      ]
-    },
     {
       "detector_name": "copy_move_sift_ransac",
       "target_category": "spatial_copy_move",
       "n_authentic": 12,
       "n_manipulated": 8,
       "precision": 1.0,
-      "recall": 0.75,
-      "f1_score": 0.8571,
+      "recall": 0.875,
+      "f1_score": 0.9333,
       "fpr": 0.0,
       "inconclusive_pct": 0.0,
       "confusion_matrix": {
         "tn": 12,
         "fp": 0,
-        "fn": 2,
-        "tp": 6
+        "fn": 1,
+        "tp": 7
       },
-      "roc_auc": 0.9375,
-      "avg_runtime_sec": 0.2413,
-      "avg_peak_mem_mb": 3.93,
+      "roc_auc": 0.9948,
+      "avg_runtime_sec": 0.2582,
+      "avg_peak_mem_mb": 3.96,
       "failure_and_inconclusive_cases": [
-        {
-          "video_id": "copymove_real_orig035_region",
-          "subtype": "within_frame_region",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.2667,
-          "summary": "No consistent within-frame copy-move matches or repeated segments detected."
-        },
         {
           "video_id": "copymove_real_orig035_segment",
           "subtype": "repeated_segment",
           "label": 1,
           "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
+          "indicator_score": 0.2083,
           "summary": "No consistent within-frame copy-move matches or repeated segments detected."
         }
       ]
@@ -178,8 +52,8 @@
         "tp": 7
       },
       "roc_auc": 0.9375,
-      "avg_runtime_sec": 0.0897,
-      "avg_peak_mem_mb": 0.8,
+      "avg_runtime_sec": 0.1003,
+      "avg_peak_mem_mb": 4.46,
       "failure_and_inconclusive_cases": [
         {
           "video_id": "temp_real_orig035_duplication",
@@ -188,84 +62,6 @@
           "status": "No manipulation indicators detected",
           "indicator_score": 0.0,
           "summary": "No frame duplication or abrupt temporal discontinuity indicators detected."
-        }
-      ]
-    },
-    {
-      "detector_name": "temporal_optical_flow",
-      "target_category": "temporal_frame_manipulation",
-      "n_authentic": 12,
-      "n_manipulated": 8,
-      "precision": 1.0,
-      "recall": 0.125,
-      "f1_score": 0.2222,
-      "fpr": 0.0,
-      "inconclusive_pct": 0.0,
-      "confusion_matrix": {
-        "tn": 12,
-        "fp": 0,
-        "fn": 7,
-        "tp": 1
-      },
-      "roc_auc": 0.5625,
-      "avg_runtime_sec": 0.4767,
-      "avg_peak_mem_mb": 11.6,
-      "failure_and_inconclusive_cases": [
-        {
-          "video_id": "temp_real_orig035_duplication",
-          "subtype": "frame_duplication",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
-          "summary": "Optical-flow motion magnitude remained consistent across analyzed frames."
-        },
-        {
-          "video_id": "temp_real_orig035_deletion",
-          "subtype": "frame_deletion",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
-          "summary": "Optical-flow motion magnitude remained consistent across analyzed frames."
-        },
-        {
-          "video_id": "temp_scene_a_duplication",
-          "subtype": "frame_duplication",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
-          "summary": "Optical-flow motion magnitude remained consistent across analyzed frames."
-        },
-        {
-          "video_id": "temp_scene_b_duplication",
-          "subtype": "frame_duplication",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
-          "summary": "Optical-flow motion magnitude remained consistent across analyzed frames."
-        },
-        {
-          "video_id": "temp_scene_b_deletion",
-          "subtype": "frame_deletion",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
-          "summary": "Optical-flow motion magnitude remained consistent across analyzed frames."
-        },
-        {
-          "video_id": "temp_scene_c_duplication",
-          "subtype": "frame_duplication",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
-          "summary": "Optical-flow motion magnitude remained consistent across analyzed frames."
-        },
-        {
-          "video_id": "temp_scene_c_insertion",
-          "subtype": "frame_insertion_reorder",
-          "label": 1,
-          "status": "No manipulation indicators detected",
-          "indicator_score": 0.0,
-          "summary": "Optical-flow motion magnitude remained consistent across analyzed frames."
         }
       ]
     }

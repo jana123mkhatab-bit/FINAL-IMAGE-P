@@ -16,8 +16,6 @@ from detection import (
     analyze_ai_face_manipulation,
     analyze_copy_move,
     analyze_frame_manipulation,
-    analyze_splicing,
-    analyze_temporal_consistency,
 )
 from video_processing import ExtractionConfig, FrameRecord, extract_frames
 
@@ -87,26 +85,6 @@ class TestDetectors(unittest.TestCase):
         self.assertEqual(res_seg.status, STATUS_SUSPICIOUS)
         self.assertGreaterEqual(res_seg.metrics["repeated_segments_count"], 1)
 
-    def test_splicing_clean_vs_spliced(self) -> None:
-        rng = np.random.RandomState(5)
-        clean_recs = []
-        spliced_recs = []
-        for i in range(5):
-            base = np.full((256, 256, 3), 120 + i * 2, dtype=np.uint8)
-            clean = np.clip(base + rng.normal(0, 2.0, base.shape), 0, 255).astype(np.uint8)
-            spliced = clean.copy()
-            spliced[64:160, 64:160] = np.clip(
-                130 + rng.normal(0, 28.0, (96, 96, 3)), 0, 255
-            ).astype(np.uint8)
-            clean_recs.append(FrameRecord(frame_index=i, timestamp_sec=i * 0.5, image=clean))
-            spliced_recs.append(FrameRecord(frame_index=i, timestamp_sec=i * 0.5, image=spliced))
-
-        res_clean = analyze_splicing(clean_recs)
-        res_spliced = analyze_splicing(spliced_recs)
-        self.assertEqual(res_clean.status, STATUS_CLEAN)
-        self.assertEqual(res_spliced.status, STATUS_SUSPICIOUS)
-        self.assertIsNotNone(res_spliced.findings[0].heatmap)
-
     def test_frame_manipulation_clean_vs_dup_and_jump(self) -> None:
         res_clean = analyze_frame_manipulation(self.clean_video, fps=20.0)
         self.assertEqual(res_clean.status, STATUS_CLEAN)
@@ -122,36 +100,6 @@ class TestDetectors(unittest.TestCase):
         self.assertEqual(res_tamp.status, STATUS_SUSPICIOUS)
         self.assertGreaterEqual(res_tamp.metrics["duplicate_frames_count"], 1)
         self.assertGreaterEqual(res_tamp.metrics["jump_events_count"], 1)
-
-    def test_temporal_optical_flow(self) -> None:
-        clean_recs = [
-            FrameRecord(frame_index=i, timestamp_sec=i / 20.0, image=self.base_frames[i])
-            for i in range(15)
-        ]
-        res_clean = analyze_temporal_consistency(clean_recs)
-        self.assertEqual(res_clean.status, STATUS_CLEAN)
-
-        # Inject 2 distinct scene jumps (frames 4 and 10) -> >=2 anomalies => Potentially manipulated
-        jumped = [f.copy() for f in self.base_frames[:15]]
-        jumped[4] = np.flipud(np.fliplr(jumped[4]))
-        jumped[10] = np.flipud(np.fliplr(jumped[10]))
-        jump_recs = [
-            FrameRecord(frame_index=i, timestamp_sec=i / 20.0, image=jumped[i])
-            for i in range(15)
-        ]
-        res_jump = analyze_temporal_consistency(jump_recs)
-        self.assertEqual(res_jump.status, STATUS_SUSPICIOUS)
-
-        # Single isolated motion spike (e.g. abrupt cut without return) should downgrade to Inconclusive
-        cut = [f.copy() for f in self.base_frames[:15]]
-        for k in range(7, 15):
-            cut[k] = np.flipud(np.fliplr(cut[k]))
-        cut_recs = [
-            FrameRecord(frame_index=i, timestamp_sec=i / 20.0, image=cut[i])
-            for i in range(15)
-        ]
-        res_cut = analyze_temporal_consistency(cut_recs)
-        self.assertEqual(res_cut.status, STATUS_INCONCLUSIVE)
 
     def test_ai_face_inconclusive_without_faces(self) -> None:
         recs = [
