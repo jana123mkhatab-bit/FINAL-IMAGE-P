@@ -542,6 +542,7 @@ def detect_copy_move_in_frame(
     min_inliers: int = 8,
     ransac_reproj_thresh: float = 3.5,
     max_features: int = 3000,
+    min_patch_ncc: float = 0.80,
 ) -> Dict[str, object]:
     """Detect within-frame cloned regions using SIFT or ORB + RANSAC."""
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY) if bgr.ndim == 3 else bgr
@@ -630,6 +631,24 @@ def detect_copy_move_in_frame(
         if src_hull_area / max(frame_area, 1.0) > 0.65:
             empty["periodic_texture_suppressed"] = True
             return empty
+
+        # Pixel-level patch verification: warp the source region onto the target hull
+        # via the RANSAC transform M and verify high normalized cross-correlation (NCC).
+        # Natural repeating textures (blinds, tiles, foliage) align sparse keypoints but
+        # fail pixel-level similarity across the interior of the hull.
+        dst_hull = cv2.convexHull(dst_arr[inl_mask].astype(np.int32))
+        dst_mask = np.zeros(gray.shape, dtype=np.uint8)
+        cv2.fillConvexPoly(dst_mask, dst_hull, 1)
+        if int(dst_mask.sum()) >= 25:
+            warped = cv2.warpAffine(gray, M, (gray.shape[1], gray.shape[0]))
+            a = warped[dst_mask > 0].astype(np.float32)
+            b = gray[dst_mask > 0].astype(np.float32)
+            if float(a.std()) > 1.0 and float(b.std()) > 1.0:
+                ncc = float(np.corrcoef(a, b)[0, 1])
+                empty["patch_ncc"] = round(ncc, 4)
+                if ncc < min_patch_ncc:
+                    empty["low_patch_correlation_suppressed"] = True
+                    return empty
 
         match_pairs = list(zip(src_arr[inl_mask].tolist(), dst_arr[inl_mask].tolist()))
         return {
