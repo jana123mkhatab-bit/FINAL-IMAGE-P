@@ -48,16 +48,35 @@ def render_video_forgery_app() -> None:
         enable_temporal = st.checkbox("Temporal analysis (Frame Manipulation)", value=True)
         enable_ai_face = st.checkbox("AI / Face analysis (EfficientNet-B0 ONNX)", value=True)
 
-    uploaded = st.file_uploader(
+    samples_dir = Path(__file__).resolve().parent / "samples"
+    sample_videos = sorted(
+        p for p in samples_dir.glob("*")
+        if p.suffix.lower() in {".mp4", ".avi", ".mov", ".mkv", ".webm"}
+    ) if samples_dir.exists() else []
+
+    col_up, col_sample = st.columns([2, 1])
+    uploaded = col_up.file_uploader(
         "Upload a video file", type=["mp4", "avi", "mov", "mkv", "webm"]
     )
+    selected_sample = col_sample.selectbox(
+        "...or try a sample", ["-"] + [p.name for p in sample_videos]
+    )
 
+    video_source_name: str | None = None
+    video_bytes: bytes | None = None
     if uploaded is not None:
+        video_source_name = uploaded.name
+        video_bytes = bytes(uploaded.getbuffer())
+    elif selected_sample != "-":
+        video_source_name = selected_sample
+        video_bytes = (samples_dir / selected_sample).read_bytes()
+
+    if video_bytes is not None and video_source_name is not None:
         if st.button("Run Forensic Analysis", type="primary"):
             with tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
-                video_file = tmp_path / uploaded.name
-                video_file.write_bytes(uploaded.getbuffer())
+                video_file = tmp_path / video_source_name
+                video_file.write_bytes(video_bytes)
 
                 out_dir = Path("reports") / video_file.stem
                 cfg = PipelineConfig(

@@ -23,7 +23,7 @@ from scipy import fft as sp_fft
 
 
 # ============================================================================
-# Section: video_processing/video_validation.py
+# Section: Video Validation
 # ============================================================================
 
 SUPPORTED_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
@@ -129,7 +129,7 @@ def validate_video(
 
 
 # ============================================================================
-# Section: video_processing/metadata_extraction.py
+# Section: Video Metadata Extraction
 # ============================================================================
 
 @dataclass
@@ -229,7 +229,7 @@ def extract_metadata(
 
 
 # ============================================================================
-# Section: video_processing/frame_extraction.py
+# Section: Frame Extraction
 # ============================================================================
 
 @dataclass
@@ -370,7 +370,7 @@ def extract_around_indices(
 
 
 # ============================================================================
-# Section: video_processing/preprocessing.py
+# Section: Frame Preprocessing
 # ============================================================================
 
 def resize_preserve_aspect(
@@ -463,7 +463,7 @@ def compute_color_histogram(
 
 
 # ============================================================================
-# Section: detection/evidence.py
+# Section: Forensic Evidence Structures
 # ============================================================================
 
 STATUS_CLEAN = "No manipulation indicators detected"
@@ -528,7 +528,7 @@ class DetectorResult:
 
 
 # ============================================================================
-# Section: detection/copy_move_detection.py
+# Section: Spatial Copy-Move Detector
 # ============================================================================
 
 
@@ -822,7 +822,7 @@ def analyze_copy_move(
 
 
 # ============================================================================
-# Section: detection/frame_manipulation.py
+# Section: Temporal Frame Manipulation Detector
 # ============================================================================
 
 
@@ -1021,7 +1021,7 @@ def analyze_frame_manipulation(
 
 
 # ============================================================================
-# Section: detection/ai_face_manipulation.py
+# Section: AI / Face Manipulation Detector (EfficientNet-B0 ONNX + YuNet)
 # ============================================================================
 
 
@@ -1161,15 +1161,6 @@ def _compute_log_fft_high_ratio(
     yy, xx = np.ogrid[:roi_size, :roi_size]
     r = np.sqrt((yy - cy) ** 2 + (xx - cx) ** 2) / (np.hypot(cy, cx) + 1e-6)
     return float(log_mag[r >= radial_cutoff].sum() / (log_mag.sum() + 1e-8))
-
-
-def _compute_lap_var_ratio(
-    gray: np.ndarray,
-    bbox: Tuple[int, int, int, int],
-) -> Optional[float]:
-    """Compute inner-face vs outer-boundary-ring Laplacian variance ratio."""
-    cues = _compute_spatial_face_cues(gray, bbox)
-    return cues["lap_var_ratio"] if cues is not None else None
 
 
 def _compute_spatial_face_cues(
@@ -1826,6 +1817,43 @@ def analyze_ai_face_manipulation(
         indicator_score=score,
         summary=summary,
         findings=findings[:6],
-        metrics={**{k: round(v, 5) for k, v in features.items()}, "detector_backend": backend},
+        metrics={
+            **{k: (round(v, 5) if isinstance(v, float) else v) for k, v in features.items()},
+            "detector_backend": backend,
+        },
         limitations=list(DOCUMENTED_LIMITATIONS),
     )
+
+
+__all__ = [
+    "SUPPORTED_EXTENSIONS",
+    "ValidationResult",
+    "validate_video",
+    "VideoMetadata",
+    "extract_metadata",
+    "ExtractionConfig",
+    "FrameRecord",
+    "compute_sample_indices",
+    "extract_frames",
+    "extract_around_indices",
+    "resize_preserve_aspect",
+    "to_grayscale",
+    "to_rgb",
+    "to_ycrcb",
+    "to_hsv",
+    "to_lab",
+    "compute_color_histogram",
+    "STATUS_CLEAN",
+    "STATUS_SUSPICIOUS",
+    "STATUS_INCONCLUSIVE",
+    "FrameFinding",
+    "DetectorResult",
+    "detect_copy_move_in_frame",
+    "detect_repeated_segments",
+    "analyze_copy_move",
+    "compute_dhash",
+    "analyze_frame_manipulation",
+    "load_face_manipulation_config",
+    "detect_ai_face_manipulation",
+    "analyze_ai_face_manipulation",
+]

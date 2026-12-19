@@ -33,7 +33,7 @@ from video_models import (
 
 
 # ============================================================================
-# Section: reporting/evidence_visualization.py
+# Section: Evidence Visualization
 # ============================================================================
 
 
@@ -200,7 +200,7 @@ def save_temporal_plot(
 
 
 # ============================================================================
-# Section: reporting/report_generator.py
+# Section: Forensics Pipeline & Reporting
 # ============================================================================
 
 
@@ -495,3 +495,18 @@ def save_html_report(report: Dict[str, Any], path: Union[str, Path]) -> str:
 
     p.write_text(doc, encoding="utf-8")
     return str(p)
+
+
+__all__ = [
+    "overlay_heatmap",
+    "overlay_copy_move",
+    "overlay_bbox",
+    "render_finding_image",
+    "save_finding_visualizations",
+    "save_temporal_plot",
+    "PipelineConfig",
+    "combine_detector_results",
+    "VideoForensicsPipeline",
+    "save_json_report",
+    "save_html_report",
+]
