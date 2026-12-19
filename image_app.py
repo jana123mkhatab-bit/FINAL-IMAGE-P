@@ -13,6 +13,8 @@ import pandas as pd
 from PIL import Image
 import streamlit as st
 
+from video_models import detect_copy_move_in_frame
+
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -21,24 +23,127 @@ def _to_png(arr: np.ndarray) -> bytes:
     return buf.tobytes()
 
 
+def _classical_ela(bgr: np.ndarray, quality: int = 90) -> np.ndarray:
+    ok, enc = cv2.imencode(".jpg", bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        return np.zeros(bgr.shape[:2], dtype=np.uint8)
+    dec = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+    diff = np.abs(bgr.astype(np.float32) - dec.astype(np.float32)).mean(axis=2)
+    m = float(diff.max())
+    return np.clip((diff / max(m, 1e-5)) * 255.0, 0, 255).astype(np.uint8)
+
+
+def _classical_median_residual(bgr: np.ndarray) -> np.ndarray:
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    res = np.abs(gray - cv2.medianBlur(gray.astype(np.uint8), 3).astype(np.float32))
+    m = float(res.max())
+    return np.clip((res / max(m, 1e-5)) * 255.0, 0, 255).astype(np.uint8)
+
+
+def _classical_laplacian(bgr: np.ndarray) -> np.ndarray:
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    lap = np.abs(cv2.Laplacian(gray, cv2.CV_32F))
+    m = float(lap.max())
+    return np.clip((lap / max(m, 1e-5)) * 255.0, 0, 255).astype(np.uint8)
+
+
+def _render_classical_fallback_image_mode(img: np.ndarray, name: str, err_msg: str) -> None:
+    """Graceful classical image forensics view when PyTorch is not installed."""
+    st.warning(
+        f"**Deep-learning image models unavailable** (`{err_msg}`). "
+        "Running **Classical Forensic Mode** (SIFT+RANSAC Copy-Move, Error Level Analysis, "
+        "Median Noise Residual, and Laplacian Edge Map) instead."
+    )
+    cm = detect_copy_move_in_frame(img, feature_type="sift", min_inliers=8)
+    verdict = "Potentially manipulated (Copy-Move)" if cm["flagged"] else "No copy-move indicators detected"
+    css_cls = "verdict-suspicious" if cm["flagged"] else "verdict-clean"
+    st.markdown(
+        f"""
+        <div class="verdict-card {css_cls}">
+            <div class="verdict-title">{verdict}</div>
+            <p class="verdict-desc">File: <code>{name}</code> | Keypoints: {cm['n_keypoints']} | RANSAC inliers: {cm['n_inliers']}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), caption="Uploaded Image", use_container_width=True)
+    c2.image(_classical_ela(img), caption="Error Level Analysis (JPEG Q90)", use_container_width=True)
+    c3.image(_classical_median_residual(img), caption="Median-Filter Noise Residual", use_container_width=True)
+    c4.image(_classical_laplacian(img), caption="Laplacian High-Pass Residual", use_container_width=True)
+
+
 def render_image_forgery_app() -> None:
     """Render the Image Forgery Detection & Localization Streamlit interface."""
+    st.markdown(
+        """
+        <div class="forensic-hero">
+            <h1>🖼️ Image Forgery Detection &amp; Localization</h1>
+            <p>
+                Detects pixel-level <strong>Splicing</strong> &amp; <strong>Copy-Move</strong> edits (SegFormer MiT-B2)
+                and checks whether the whole photo is <strong>AI-generated</strong> (Community Forensics ViT-S/16 + Fourier fusion).
+            </p>
+            <div class="status-row">
+                <span class="status-chip">SegFormer Splicing</span>
+                <span class="status-chip">SegFormer Copy-Move</span>
+                <span class="status-chip">ViT-S/16 AI Detector</span>
+                <span class="status-chip">ELA &amp; Noise Maps</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    dl_available = True
+    dl_error = ""
+    ai = None
+    fm = None
     try:
-        import ai_detector as ai
-        import forgery_models as fm
+        import ai_detector as ai  # type: ignore
+        import forgery_models as fm  # type: ignore
     except Exception as exc:
-        st.error(
-            f"Image Forgery Detection dependencies are not available in this environment: "
-            f"`{type(exc).__name__}: {exc}`. Install the PyTorch / Transformers dependencies from "
-            "`requirements.txt` to enable Image Forgery mode."
-        )
+        dl_available = False
+        dl_error = f"{type(exc).__name__}: {exc}"
+
+    samples = sorted(
+        p
+        for p in glob.glob(os.path.join(APP_DIR, "samples", "*"))
+        if p.lower().endswith((".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp"))
+    )
+
+    col_up, col_sample = st.columns([2.2, 1])
+    upload = col_up.file_uploader("Upload an image", type=["jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp"])
+    sample = col_sample.selectbox("Or try a sample image", ["-"] + [os.path.basename(p) for p in samples])
+
+    data, name = None, None
+    if upload is not None:
+        data, name = upload.getvalue(), upload.name
+    elif sample != "-":
+        name = sample
+        with open(os.path.join(APP_DIR, "samples", sample), "rb") as fh:
+            data = fh.read()
+
+    if not dl_available:
+        if data is None:
+            st.info(
+                f"PyTorch is currently installing or not available (`{dl_error}`). "
+                "Upload an image to run **Classical Forensic Mode** (ELA, Noise Residual, Copy-Move), "
+                "or switch to **Video Forgery Detection** in the sidebar."
+            )
+            return
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            st.error("Could not decode the uploaded file as an image.")
+            return
+        _render_classical_fallback_image_mode(img, name or "image", dl_error)
         return
 
-    @st.cache_resource(show_spinner="Loading the trained models...")
+    @st.cache_resource(show_spinner="Loading SegFormer splicing & copy-move models...")
     def get_models(model_dir: str):
         return fm.load_models(model_dir)
 
-    @st.cache_resource(show_spinner="Loading the AI-image detector (first time: downloading it from Hugging Face)...")
+    @st.cache_resource(show_spinner="Loading AI-image detector (Community Forensics ViT-S/16)...")
     def get_ai(model_dir: str):
         try:
             return ai.load_detector(model_dir), ai.load_course_parts(model_dir), None
@@ -49,84 +154,53 @@ def render_image_forgery_app() -> None:
     def run_ai(_net, _parts, key, file_bytes):
         return ai.analyse(_net, _parts, file_bytes)
 
-    # ---------------------------------------------------------------- sidebar
+    # Sidebar settings
     st.sidebar.header("Image Settings")
     model_dir = st.sidebar.text_input("Model folder", os.path.join(APP_DIR, "models"))
-    st.sidebar.markdown("**Post-processing** (region-based segmentation + description lectures)")
-    seed_t = st.sidebar.slider("Seed threshold (region growing starts here)", 0.5, 0.99, 0.80, 0.01)
-    grow_t = st.sidebar.slider("Grow threshold (region grows down to here)", 0.10, 0.90, 0.40, 0.05)
+    seed_t = st.sidebar.slider("Seed threshold (region growing)", 0.50, 0.99, 0.80, 0.01)
+    grow_t = st.sidebar.slider("Grow threshold", 0.10, 0.90, 0.40, 0.05)
     min_area = st.sidebar.slider("Minimum region area (% of image)", 0.0, 5.0, 0.5, 0.1)
-    large_area = st.sidebar.slider("Mark as uncertain above (% of image marked)", 30, 90, 50, 5) / 100
+    large_area = st.sidebar.slider("Mark uncertain above (% marked)", 30, 90, 50, 5) / 100
     full_res = st.sidebar.radio(
         "Analysis mode",
-        ["Full resolution (recommended)", "Fast (shrink the image)"],
+        ["Full resolution (recommended)", "Fast (shrink image)"],
         index=0,
-        help="Full resolution scans the photo in 640-px tiles, the size of the training images. Shrinking a large "
-        "photo removes the fine JPEG and noise traces the models look for, so edits can be missed.",
     ).startswith("Full")
     max_side = 4096 if full_res else st.sidebar.select_slider("Max image side (px)", [512, 768, 1024, 1536], value=1024)
-    st.sidebar.caption(f"Running on: **{fm.DEVICE.upper()}**")
-
-    check_ai = st.sidebar.checkbox("Check whether the whole image is AI-generated", value=True)
+    check_ai = st.sidebar.checkbox("Check if whole image is AI-generated", value=True)
+    st.sidebar.caption(f"Compute device: **{fm.DEVICE.upper()}**")
 
     models = get_models(model_dir)
     ai_net, ai_parts, ai_error = get_ai(model_dir) if check_ai else (None, None, None)
 
-    # ---------------------------------------------------------------- header + input
-    st.title("Image Forgery Detection & Localization")
-    st.write(
-        "Upload a photo. Two trained models look for **splicing** and **copy-move** edits and mark **which pixels** "
-        "were changed; a third model checks whether the **whole image was generated by AI**."
-    )
-
     missing = [t for t in ("splicing", "copy-move") if t not in models]
     if missing:
         st.warning(
-            f"Model file(s) not found for: {', '.join(missing)}. Put `splicing_best.pt` and `copymove_best.pt` "
-            f"(Drive: forgery_project/checkpoints/) into `{model_dir}`."
+            f"Model file(s) not found for: {', '.join(missing)}. Place `splicing_best.pt` and `copymove_best.pt` "
+            f"into `{model_dir}` (if using Git LFS, run `git lfs pull`)."
         )
 
-    samples = sorted(
-        p
-        for p in glob.glob(os.path.join(APP_DIR, "samples", "*"))
-        if p.lower().endswith((".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp"))
-    )
-
-    col_up, col_sample = st.columns([2, 1])
-    upload = col_up.file_uploader("Upload an image", type=["jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp"])
-    sample = col_sample.selectbox("...or try a sample", ["-"] + [os.path.basename(p) for p in samples])
-
-    data, name = None, None
-    if upload is not None:
-        data, name = upload.getvalue(), upload.name
-    elif sample != "-":
-        name = sample
-        with open(os.path.join(APP_DIR, "samples", sample), "rb") as fh:
-            data = fh.read()
-
     if data is None:
-        st.info("Upload an image to start.")
+        st.info("Upload an image above (or select a sample) to start forensic analysis.")
         return
 
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         st.error("Could not read this file as an image.")
         return
+
     img, scale = fm.prepare(img, max_side)
     is_jpeg = data[:3] == b"\xff\xd8\xff"
     if scale < 1:
-        st.caption(f"Image reduced to {img.shape[1]}x{img.shape[0]} px for analysis (scale {scale:.2f}).")
+        st.caption(f"Image scaled to {img.shape[1]}x{img.shape[0]} px (scale {scale:.2f}).")
     if not is_jpeg:
-        st.caption(
-            "Note: this file is not a JPEG. The models also use JPEG compression traces (ELA), "
-            "so results on PNG files or screenshots can be weaker."
-        )
+        st.caption("Note: non-JPEG input — ELA compression cues may be weaker on PNGs or screenshots.")
 
     @st.cache_data(show_spinner=False, max_entries=8)
     def run_models(_models, key, img_bgr, tiled):
         out = {}
         for task, model in _models.items():
-            bar = st.progress(0.0, text=f"{task}: scanning the image...")
+            bar = st.progress(0.0, text=f"{task}: scanning image...")
             if tiled:
                 out[task] = fm.predict_tiled(model, img_bgr, progress=lambda f: bar.progress(f, text=f"{task}: {f:.0%}"))
             else:
@@ -142,135 +216,93 @@ def render_image_forgery_app() -> None:
         mask, regions = fm.postprocess(prob, seed_t, grow_t, min_area / 100)
         results[task] = dict(prob=prob, mask=mask, regions=regions)
 
-    tab_res, tab_maps, tab_about = st.tabs(["Result", "Course feature maps", "How it works"])
+    tab_res, tab_maps, tab_about = st.tabs(["📊 Forensic Result", "🔬 Feature Maps", "ℹ️ Model Info"])
 
     with tab_res:
-        st.subheader(f"Result for `{name}`")
         if ai_res is not None:
-            st.markdown("#### Is the whole image AI-generated?")
-            a1, a2 = st.columns([1, 2])
-            a1.metric(
-                "AI-generated image check",
-                "AI-GENERATED" if ai_res["is_ai"] else "looks like a real photo",
-                f"probability of AI {ai_res['prob_ai']:.2f}",
-                delta_color="inverse" if ai_res["is_ai"] else "off",
-            )
-            q = ai_res["jpeg_quality"]
-            a2.markdown(
-                f"- File compression (read from the JPEG quantization table): "
-                f"**{'not a JPEG' if q is None else f'JPEG quality ~ {q}'}** -> group *{ai_res['group']}*\n"
-                f"- Detector view: {ai_res['view']}\n"
-                f"- Decision used: {ai_res['method']}\n"
-                f"- Score {ai_res['score']:+.2f} vs threshold {ai_res['threshold']:+.2f} "
-                f"(detector logit {ai_res['detector_logit']:+.2f}"
-                + (f", Fourier score {ai_res['fft']:+.2f}" if ai_res["fft"] is not None else "")
-                + ")"
+            is_ai = bool(ai_res["is_ai"])
+            css_cls = "verdict-suspicious" if is_ai else "verdict-clean"
+            label = "AI-GENERATED IMAGE DETECTED" if is_ai else "Looks Like a Real Camera Photo"
+            st.markdown(
+                f"""
+                <div class="verdict-card {css_cls}">
+                    <div class="verdict-title">{label} — AI Probability: {ai_res['prob_ai']:.1%}</div>
+                    <p class="verdict-desc">
+                        File: <code>{name}</code> | Group: <em>{ai_res['group']}</em> |
+                        Score: {ai_res['score']:+.2f} vs threshold {ai_res['threshold']:+.2f}
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
             if ai_res["crop_boxes"] is not None:
-                with st.expander("Where the detector looked (5 full-resolution crops)"):
+                with st.expander("View 5 full-resolution detector crops"):
                     st.image(
                         ai.crops_image(
                             Image.open(io.BytesIO(data)).convert("RGB"),
                             ai_res["crop_boxes"],
                             ai_res["crop_logits"],
                         ),
-                        width="stretch",
-                        caption="Each box is analysed at full resolution; the number is its logit (> 0 = AI-like). "
-                        "The red box decided.",
+                        use_container_width=True,
                     )
-            if ai_res["is_ai"]:
-                st.info(
-                    "If the whole image is AI-generated, the splicing and copy-move results below are not meaningful: "
-                    "those models look for edits inside real camera photos."
-                )
         elif check_ai and ai_error:
-            st.warning(f"AI-image check unavailable ({ai_error}). It needs internet once to download the detector.")
+            st.warning(f"AI-image check unavailable ({ai_error}).")
 
-        st.markdown("#### Edits inside the photo")
-        cols = st.columns(len(results) or 1)
-        for col, (task, r) in zip(cols, results.items()):
-            marked = float(r["mask"].mean())
-            r["verdict"] = ("UNCERTAIN" if marked > large_area else "EDIT FOUND") if r["regions"] else "no edit found"
-            col.metric(
-                f"{task.capitalize()}",
-                r["verdict"],
-                f"max probability {r['prob'].max():.2f}",
-                delta_color="inverse" if r["verdict"] == "EDIT FOUND" else "off",
-            )
-        for task, r in results.items():
-            if r["verdict"] == "UNCERTAIN":
-                st.warning(
-                    f"**{task.capitalize()}: {100 * r['mask'].mean():.0f}% of the image is marked.** A real edit is "
-                    "usually a smaller part of a photo. Treat this result as unreliable."
+        if results:
+            st.subheader("Localized Pixel Edits")
+            cols = st.columns(len(results))
+            for col, (task, r) in zip(cols, results.items()):
+                marked = float(r["mask"].mean())
+                r["verdict"] = ("UNCERTAIN" if marked > large_area else "EDIT FOUND") if r["regions"] else "Clean"
+                col.metric(
+                    f"{task.capitalize()}",
+                    r["verdict"],
+                    f"max prob {r['prob'].max():.2f}",
+                    delta_color="inverse" if r["verdict"] == "EDIT FOUND" else "off",
                 )
-        for task, r in results.items():
-            st.markdown(f"#### {task.capitalize()} model")
-            c1, c2, c3 = st.columns(3)
-            c1.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), caption="uploaded image", width="stretch")
-            c2.image(
-                fm.heatmap_image(r["prob"]),
-                width="stretch",
-                caption=f"probability heat-map (black = 0, yellow = 1) - max {r['prob'].max():.2f}",
-            )
-            c3.image(
-                fm.overlay(img, r["mask"], r["prob"]),
-                caption="detected regions (after post-processing)",
-                width="stretch",
-            )
-            if r["regions"]:
-                table = pd.DataFrame(r["regions"]).drop(columns="bbox")
-                table.columns = ["area (% of image)", "mean probability", "compactness"]
-                st.dataframe(table.round(3), width="stretch")
-                st.download_button(
-                    f"Download {task} mask (PNG)",
-                    _to_png(r["mask"] * 255),
-                    file_name=f"{os.path.splitext(name)[0]}_{task}_mask.png",
-                    key=f"dl_{task}",
+            for task, r in results.items():
+                st.markdown(f"#### {task.capitalize()} Localization")
+                c1, c2, c3 = st.columns(3)
+                c1.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), caption="Uploaded Image", use_container_width=True)
+                c2.image(
+                    fm.heatmap_image(r["prob"]),
+                    use_container_width=True,
+                    caption=f"Probability Heatmap (max {r['prob'].max():.2f})",
                 )
-            else:
-                st.caption("No region passed the post-processing (seed and area thresholds in the sidebar).")
+                c3.image(
+                    fm.overlay(img, r["mask"], r["prob"]),
+                    caption="Detected Regions",
+                    use_container_width=True,
+                )
+                if r["regions"]:
+                    table = pd.DataFrame(r["regions"]).drop(columns="bbox")
+                    table.columns = ["area (% of image)", "mean probability", "compactness"]
+                    st.dataframe(table.round(3), use_container_width=True)
+                    st.download_button(
+                        f"Download {task} mask (PNG)",
+                        _to_png(r["mask"] * 255),
+                        file_name=f"{os.path.splitext(name or 'image')[0]}_{task}_mask.png",
+                        key=f"dl_{task}",
+                    )
 
     with tab_maps:
-        st.write(
-            "These maps hide the picture's **content** and show traces of **editing**. "
-            "They are extra input channels of both models."
-        )
         maps = [
-            ("Original", cv2.cvtColor(img, cv2.COLOR_BGR2RGB), "-"),
-            (
-                "Error Level Analysis",
-                fm.gamma_correct(fm.contrast_stretch(fm.ela_map(img))),
-                "Compression: |f_hat - f| after re-saving at JPEG quality 90",
-            ),
-            (
-                "Median-filter residual",
-                fm.gamma_correct(fm.contrast_stretch(fm.median_residual(img))),
-                "Restoration: f - median_3x3(f), the noise left after removing the scene",
-            ),
-            (
-                "Laplacian residual",
-                fm.gamma_correct(fm.contrast_stretch(fm.laplacian_residual(img))),
-                "Boundary segmentation: point-detection mask [1 1 1; 1 -8 1; 1 1 1]",
-            ),
+            ("Original", cv2.cvtColor(img, cv2.COLOR_BGR2RGB), "Uploaded photo"),
+            ("Error Level Analysis", fm.gamma_correct(fm.contrast_stretch(fm.ela_map(img))), "JPEG Q90 re-compression diff"),
+            ("Median Residual", fm.gamma_correct(fm.contrast_stretch(fm.median_residual(img))), "High-frequency noise residual"),
+            ("Laplacian Residual", fm.gamma_correct(fm.contrast_stretch(fm.laplacian_residual(img))), "Edge / boundary response"),
         ]
         if ai_res is not None and ai_res["spectrum"] is not None:
-            maps.append(
-                (
-                    "Fourier spectrum of the residual",
-                    ai.spectrum_image(ai_res["spectrum"]),
-                    "Restoration: log|F(u,v)| of the median residual (256x256 centre).",
-                )
-            )
+            maps.append(("Fourier Spectrum", ai.spectrum_image(ai_res["spectrum"]), "2D FFT log-magnitude of residual"))
         cols = st.columns(len(maps))
-        for col, (title, im, lecture) in zip(cols, maps):
-            col.image(im, caption=title, width="stretch", clamp=True)
-            col.caption(lecture)
+        for col, (title, im, desc) in zip(cols, maps):
+            col.image(im, caption=title, use_container_width=True, clamp=True)
+            col.caption(desc)
 
     with tab_about:
         st.markdown(
             """
-**Image Forgery Models**
-- **Splicing & Copy-Move:** SegFormer MiT-B2 with RGB + ELA + median residual + Laplacian channels (tampCOCO F1: 0.949 splicing, 0.923 copy-move).
-- **AI-generated image:** Community Forensics ViT-S/16 with 5 full-resolution crops + JPEG-quality thresholds + Fourier fusion (bAcc 0.928, precision 0.995).
-"""
+            - **Splicing & Copy-Move:** SegFormer MiT-B2 trained on RGB + ELA + Median Residual + Laplacian (`tampCOCO` F1: **0.949** splicing, **0.923** copy-move).
+            - **AI-Generated Image:** Community Forensics ViT-S/16 with 5 full-resolution crops + JPEG quality grouping + Fourier residual fusion (`bAcc = 0.928`, precision `0.995`).
+            """
         )
