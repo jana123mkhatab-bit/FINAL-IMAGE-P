@@ -10,7 +10,7 @@ import unittest
 import cv2
 import numpy as np
 
-from detection import (
+from video_models import (
     STATUS_CLEAN,
     STATUS_INCONCLUSIVE,
     STATUS_SUSPICIOUS,
@@ -85,7 +85,7 @@ class TestAIFaceManipulation(unittest.TestCase):
             load_face_manipulation_config(self.tmp_dir / "nonexistent.json")
 
     def test_no_heavy_dl_runtime_imports_in_module(self) -> None:
-        mod_path = Path(__file__).resolve().parent.parent / "detection" / "ai_face_manipulation.py"
+        mod_path = Path(__file__).resolve().parent.parent / "video_models.py"
         src = mod_path.read_text(encoding="utf-8")
         # Inference runs via cv2.dnn ONNX so no PyTorch/TF/Keras runtime is needed locally
         banned = ["tensorflow", "torch", "keras", "transformers", "timm", "mediapipe"]
@@ -176,7 +176,7 @@ class TestAIFaceManipulation(unittest.TestCase):
             self.assertGreater(h, 0)
 
     def test_regularization_clips_outliers_and_counts_agreeing_cues(self) -> None:
-        from detection.ai_face_manipulation import _score_and_agreement_from_features
+        from video_models import _score_and_agreement_from_features
 
         cfg, _ = load_face_manipulation_config()
         # 1) Smoothing-suppression branch (Deepfakes/NeuralTextures-like profile)

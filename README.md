@@ -10,10 +10,10 @@ A unified forensic analysis platform supporting both **Image Forgery Detection &
 - **Splicing & Copy-Move Localization:** SegFormer MiT-B2 with RGB + ELA + median-filter residual + Laplacian residual channels (`models/splicing_best.pt`, `models/copymove_best.pt`).
 - **AI-Generated Image Check:** Community Forensics ViT-S/16 (`models/commfor-model-384.safetensors`) with 5 full-resolution crops, JPEG quantization-table grouping, and Fourier residual fusion (`models/ai_course_parts_v2.npz`).
 
-### 2. Video Forgery Detection (`video_app.py`, `video_processing/`, `detection/`, `reporting/`, `evaluation/`)
-- **AI / Face Manipulation (`detection/ai_face_manipulation.py`):** Regularized pretrained **EfficientNet-B0** fine-tuned on multi-compression FaceForensics++ `c23 + c40` across all 4 manipulation families (`Deepfakes`, `Face2Face`, `FaceSwap`, `NeuralTextures`), exported to `models/face_forgery_efficientnet_b0.onnx` and paired with **OpenCV YuNet** (`models/face_detection_yunet_2023mar.onnx`) via `cv2.dnn` (runs locally with no PyTorch required).
-- **Spatial Copy-Move (`detection/copy_move_detection.py`):** SIFT/ORB + RANSAC within-frame region and cross-frame repeated-segment matching.
-- **Temporal Frame Manipulation (`detection/frame_manipulation.py`):** Pixel-diff + HSV histogram + dHash duplication, drop, and insertion detection with MAD floor and editorial hard-cut guard.
+### 2. Video Forgery Detection (`video_app.py`, `video_models.py`, `video_pipeline.py`)
+- **AI / Face Manipulation (`video_models.py`):** Regularized pretrained **EfficientNet-B0** fine-tuned on multi-compression FaceForensics++ `c23 + c40` across all 4 manipulation families (`Deepfakes`, `Face2Face`, `FaceSwap`, `NeuralTextures`), exported to `models/face_forgery_efficientnet_b0.onnx` and paired with **OpenCV YuNet** (`models/face_detection_yunet_2023mar.onnx`) via `cv2.dnn` (runs locally with no PyTorch required).
+- **Spatial Copy-Move (`video_models.py`):** SIFT/ORB + RANSAC within-frame region and cross-frame repeated-segment matching.
+- **Temporal Frame Manipulation (`video_models.py`):** Pixel-diff + HSV histogram + dHash duplication, drop, and insertion detection with MAD floor and editorial hard-cut guard.
 
 ---
 
@@ -26,7 +26,7 @@ streamlit run app.py
 
 Use the **Detection Mode** selector in the left sidebar to switch between **Image Forgery Detection** and **Video Forgery Detection**.
 
-### Run Video Forensics Unit Tests (`24 / 24` passing)
+### Run Video Forensics Unit Tests (`19 / 19` passing)
 ```bash
 python -m unittest discover -s tests -v
 ```
@@ -52,16 +52,15 @@ python -m unittest discover -s tests -v
 ├── app.py                              # Unified Streamlit entry point (Image + Video selector)
 ├── image_app.py                        # Image Forgery Detection UI
 ├── video_app.py                        # Video Forgery Detection UI
-├── ai_detector.py                      # AI-generated image detector
+├── ai_detector.py                      # Image AI-generated detector
 ├── forgery_models.py                   # Image splicing & copy-move SegFormer models
-├── Image_Forgery_Detection.ipynb       # Image forgery training notebook
-├── video_processing/                   # Video validation, metadata, frame extraction
-├── detection/                          # Video copy-move, frame manipulation, AI/face detectors
-├── reporting/                          # Evidence overlays, temporal plots, JSON/HTML reports
-├── evaluation/                         # Splits, shortcut/robustness audits, benchmark scripts
+├── video_models.py                     # Video processing + Copy-Move, Frame Manipulation, AI/Face ONNX+YuNet
+├── video_pipeline.py                   # Video overlays, temporal plots, decision logic, JSON/HTML reporting
+├── Image_Forgery_Detection.ipynb       # Image forgery training & evaluation notebook
+├── Video_Forgery_Detection.ipynb       # Video forgery training & evaluation notebook
 ├── models/                             # Image (.pt/.safetensors/.npz) + Video (.onnx/.json/.xml) models
-├── samples/                            # Sample images folder
-├── datasets/                           # Remote HTTP-Range streamer & manifest scripts
-├── reports/                            # Saved benchmark evaluation summaries
-└── tests/                              # Unit test suite (24 tests)
+├── samples/                            # Sample images & sample videos
+├── tests/                              # Unit test suite (19 tests)
+├── requirements.txt
+└── run_app.bat
 ```

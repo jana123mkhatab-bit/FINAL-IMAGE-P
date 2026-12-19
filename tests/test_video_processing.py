@@ -9,7 +9,7 @@ import unittest
 import cv2
 import numpy as np
 
-from video_processing import (
+from video_models import (
     ExtractionConfig,
     compute_color_histogram,
     extract_around_indices,

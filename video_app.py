@@ -9,7 +9,7 @@ from typing import Any, Dict, Union
 
 import streamlit as st
 
-from reporting import PipelineConfig, VideoForensicsPipeline
+from video_pipeline import PipelineConfig, VideoForensicsPipeline
 
 
 def run_analysis_pipeline(

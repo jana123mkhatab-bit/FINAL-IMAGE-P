@@ -9,15 +9,17 @@ import unittest
 import cv2
 import numpy as np
 
-from detection import (
+from video_models import (
     STATUS_CLEAN,
     STATUS_INCONCLUSIVE,
     STATUS_SUSPICIOUS,
+    ExtractionConfig,
+    FrameRecord,
     analyze_ai_face_manipulation,
     analyze_copy_move,
     analyze_frame_manipulation,
+    extract_frames,
 )
-from video_processing import ExtractionConfig, FrameRecord, extract_frames
 
 
 def _make_textured_frames(n: int = 60, size: tuple[int, int] = (320, 240), seed: int = 0) -> list[np.ndarray]:
