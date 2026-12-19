@@ -1,269 +1,177 @@
-"""
-Image Forgery Detection - Streamlit app
-Run:  streamlit run app.py
-Needs models/splicing_best.pt and models/copymove_best.pt (from Google Drive: forgery_project/checkpoints/)
-and models/ai_course_parts.npz (notebook 6.5). The AI-image detector's weights are downloaded once from Hugging Face.
-"""
-import glob
-import hashlib
-import io
-import os
+"""Unified Image & Video Forgery Detection Streamlit Application.
 
-import cv2
-from PIL import Image
-import numpy as np
-import pandas as pd
+Run with:
+    streamlit run app.py
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
 import streamlit as st
 
-from image_detection import ai_detector as ai
-from image_detection import models as fm
+from image_detection import render_image_forgery_app
+from video_detection import render_video_forgery_app, run_analysis_pipeline
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-st.set_page_config(page_title="Image Forgery Detection", layout="wide")
+__all__ = ["run_analysis_pipeline", "main"]
+
+APP_CSS = """
+<style>
+/* Global typography & spacing */
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 2.5rem;
+    max-width: 1260px;
+}
+
+/* Hero banner */
+.forensic-hero {
+    background: linear-gradient(135deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.96) 100%);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 14px;
+    padding: 1.35rem 1.6rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+.forensic-hero h1 {
+    margin: 0 0 0.35rem 0;
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #f8fafc;
+}
+.forensic-hero p {
+    margin: 0;
+    color: #cbd5e1;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+/* Verdict banner pills */
+.verdict-card {
+    border-radius: 12px;
+    padding: 1.1rem 1.35rem;
+    margin: 0.75rem 0 1rem 0;
+    border-left: 5px solid;
+}
+.verdict-clean {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: #10b981;
+}
+.verdict-suspicious {
+    background: rgba(239, 68, 68, 0.13);
+    border-color: #ef4444;
+}
+.verdict-inconclusive {
+    background: rgba(245, 158, 11, 0.13);
+    border-color: #f59e0b;
+}
+.verdict-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+.verdict-desc {
+    font-size: 0.92rem;
+    opacity: 0.9;
+    margin: 0;
+}
+
+/* Sidebar brand badge */
+.sidebar-brand {
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.16), rgba(99, 102, 241, 0.12));
+    border: 1px solid rgba(99, 102, 241, 0.28);
+    margin-bottom: 0.85rem;
+}
+.sidebar-brand-title {
+    font-weight: 700;
+    font-size: 1.02rem;
+    margin: 0;
+}
+.sidebar-brand-sub {
+    font-size: 0.78rem;
+    opacity: 0.78;
+    margin: 0.15rem 0 0 0;
+}
+
+/* Styled metric containers */
+div[data-testid="stMetric"] {
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: 10px;
+    padding: 0.75rem 0.95rem;
+}
+
+/* Status chips */
+.status-row {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.65rem;
+}
+.status-chip {
+    font-size: 0.76rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #e2e8f0;
+}
+</style>
+"""
 
 
-@st.cache_resource(show_spinner="Loading the trained models...")
-def get_models(model_dir):
-    return fm.load_models(model_dir)
+def _check_env_badges() -> tuple[bool, bool]:
+    has_torch = importlib.util.find_spec("torch") is not None
+    models_dir = Path(__file__).resolve().parent / "models"
+    has_video_onnx = (models_dir / "face_forgery_efficientnet_b0.onnx").exists()
+    return has_torch, has_video_onnx
 
 
-@st.cache_resource(show_spinner="Loading the AI-image detector (first time: downloading it from Hugging Face)...")
-def get_ai(model_dir):
-    try:
-        return ai.load_detector(model_dir), ai.load_course_parts(model_dir), None
-    except Exception as e:                      # e.g. no internet on the very first start
-        return None, None, f"{type(e).__name__}: {e}"
+def main() -> None:
+    st.set_page_config(
+        page_title="ForensicGuard — Image & Video Forgery Detection",
+        page_icon="🔍",
+        layout="wide",
+        initial_sidebar_state="expanded",
+    )
+    st.markdown(APP_CSS, unsafe_allow_html=True)
+
+    has_torch, has_video_onnx = _check_env_badges()
+
+    with st.sidebar:
+        st.markdown(
+            """
+            <div class="sidebar-brand">
+                <p class="sidebar-brand-title">🔍 ForensicGuard</p>
+                <p class="sidebar-brand-sub">Unified Image &amp; Video Forgery Suite</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        # Default to Image if PyTorch is available, otherwise Video so the user lands on a ready mode
+        default_idx = 0 if has_torch else 1
+        mode = st.radio(
+            "Detection Mode",
+            ["Image Forgery Detection", "Video Forgery Detection"],
+            index=default_idx,
+        )
+
+        st.caption(
+            f"Image AI (PyTorch): {'✅ Ready' if has_torch else '⚠️ Classical fallback'}  \n"
+            f"Video AI (ONNX/YuNet): {'✅ Ready' if has_video_onnx else '⚠️ Classical fallback'}"
+        )
+        st.divider()
+
+    if mode == "Image Forgery Detection":
+        render_image_forgery_app()
+    else:
+        render_video_forgery_app()
 
 
-@st.cache_data(show_spinner="Checking whether the image is AI-generated...", max_entries=8)
-def run_ai(_net, _parts, key, file_bytes):
-    return ai.analyse(_net, _parts, file_bytes)
-
-
-def to_png(arr):
-    ok, buf = cv2.imencode(".png", arr)
-    return buf.tobytes()
-
-
-# ---------------------------------------------------------------- sidebar
-st.sidebar.header("Settings")
-model_dir = st.sidebar.text_input("Model folder", os.path.join(APP_DIR, "models"))
-st.sidebar.markdown("**Post-processing** (region-based segmentation + description lectures)")
-seed_t = st.sidebar.slider("Seed threshold (region growing starts here)", 0.5, 0.99, 0.80, 0.01)
-grow_t = st.sidebar.slider("Grow threshold (region grows down to here)", 0.10, 0.90, 0.40, 0.05)
-min_area = st.sidebar.slider("Minimum region area (% of image)", 0.0, 5.0, 0.5, 0.05)
-LARGE_AREA = st.sidebar.slider("Mark as uncertain above (% of image marked)", 30, 90, 50, 5) / 100
-full_res = st.sidebar.radio(
-    "Analysis mode", ["Full resolution (recommended)", "Fast (shrink the image)"], index=0,
-    help="Full resolution scans the photo in 640-px tiles, the size of the training images. Shrinking a large "
-         "photo removes the fine JPEG and noise traces the models look for, so edits can be missed.",
-).startswith("Full")
-max_side = 4096 if full_res else st.sidebar.select_slider("Max image side (px)", [512, 768, 1024, 1536], value=1024)
-st.sidebar.caption(f"Running on: **{fm.DEVICE.upper()}**")
-
-check_ai = st.sidebar.checkbox("Check whether the whole image is AI-generated", value=True)
-
-models = get_models(model_dir)
-ai_net, ai_parts, ai_error = get_ai(model_dir) if check_ai else (None, None, None)
-
-# ---------------------------------------------------------------- header + input
-st.title("Image Forgery Detection & Localization")
-st.write("Upload a photo. Two trained models look for **splicing** and **copy-move** edits and mark **which pixels** "
-         "were changed; a third model checks whether the **whole image was generated by AI**.")
-
-missing = [t for t in ("splicing", "copy-move") if t not in models]
-if missing:
-    st.warning(f"Model file(s) not found for: {', '.join(missing)}. Put `splicing_best.pt` and `copymove_best.pt` "
-               f"(Drive: forgery_project/checkpoints/) into `{model_dir}`. If the files are only a few bytes in size, "
-               f"they are Git LFS placeholders: run `git lfs pull` in the project folder.")
-
-samples = sorted(p for p in glob.glob(os.path.join(APP_DIR, "samples", "*"))
-                 if p.lower().endswith((".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")))
-col_up, col_sample = st.columns([2, 1])
-upload = col_up.file_uploader("Upload an image", type=["jpg", "jpeg", "png", "tif", "tiff", "bmp", "webp"])
-sample = col_sample.selectbox("...or try a sample", ["-"] + [os.path.basename(p) for p in samples])
-
-data, name = None, None
-if upload is not None:
-    data, name = upload.getvalue(), upload.name
-elif sample != "-":
-    name = sample
-    with open(os.path.join(APP_DIR, "samples", sample), "rb") as fh:
-        data = fh.read()
-
-if data is None:
-    st.info("Upload an image to start.")
-    st.stop()
-
-img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)   # decoded as-is: no re-compression
-if img is None:
-    st.error("Could not read this file as an image.")
-    st.stop()
-img, scale = fm.prepare(img, max_side)
-is_jpeg = data[:3] == b"\xff\xd8\xff"
-if scale < 1:
-    st.caption(f"Image reduced to {img.shape[1]}×{img.shape[0]} px for analysis (scale {scale:.2f}).")
-if not is_jpeg:
-    st.caption("Note: this file is not a JPEG. The models also use JPEG compression traces (ELA), "
-               "so results on PNG files or screenshots can be weaker.")
-
-# ---------------------------------------------------------------- analysis
-@st.cache_data(show_spinner=False, max_entries=8)
-def run_models(_models, key, img_bgr, tiled):
-    """Probability maps for each model; cached so moving the post-processing sliders doesn't re-run the models."""
-    out = {}
-    for task, model in _models.items():
-        bar = st.progress(0.0, text=f"{task}: scanning the image...")
-        if tiled:
-            out[task] = fm.predict_tiled(model, img_bgr, progress=lambda f: bar.progress(f, text=f"{task}: {f:.0%}"))
-        else:
-            out[task] = fm.predict(model, img_bgr)
-        bar.empty()
-    return out
-
-probs = run_models(models, (hashlib.md5(data).hexdigest(), img.shape, full_res, tuple(models)), img, full_res)
-ai_res = run_ai(ai_net, ai_parts, hashlib.md5(data).hexdigest(), data) if ai_net is not None else None
-
-results = {}
-for task, prob in probs.items():
-    mask, regions = fm.postprocess(prob, seed_t, grow_t, min_area / 100)
-    results[task] = dict(prob=prob, mask=mask, regions=regions)
-
-tab_res, tab_maps, tab_about = st.tabs(["Result", "Course feature maps", "How it works"])
-
-with tab_res:
-    st.subheader(f"Result for `{name}`")
-    if ai_res is not None:
-        st.markdown("#### Is the whole image AI-generated?")
-        a1, a2 = st.columns([1, 2])
-        a1.metric("AI-generated image check", "AI-GENERATED" if ai_res["is_ai"] else "looks like a real photo",
-                  f"probability of AI {ai_res['prob_ai']:.2f}", delta_color="inverse" if ai_res["is_ai"] else "off")
-        q = ai_res["jpeg_quality"]
-        a2.markdown(
-            f"- File compression (read from the JPEG quantization table): "
-            f"**{'not a JPEG' if q is None else f'JPEG quality ≈ {q}'}** → group *{ai_res['group']}*\n"
-            f"- Detector view: {ai_res['view']}\n"
-            f"- Decision used: {ai_res['method']}\n"
-            f"- Score {ai_res['score']:+.2f} vs threshold {ai_res['threshold']:+.2f} "
-            f"(detector logit {ai_res['detector_logit']:+.2f}"
-            + (f", Fourier score {ai_res['fft']:+.2f}" if ai_res["fft"] is not None else "") + ")")
-        if ai_res["crop_boxes"] is not None:
-            with st.expander("Where the detector looked (5 full-resolution crops)"):
-                st.image(ai.crops_image(Image.open(io.BytesIO(data)).convert("RGB"), ai_res["crop_boxes"],
-                                        ai_res["crop_logits"]), width="stretch",
-                         caption="Each box is analysed at full resolution; the number is its logit (> 0 = AI-like). "
-                                 "The red box decided.")
-        if ai_res["is_ai"]:
-            st.info("If the whole image is AI-generated, the splicing and copy-move results below are not meaningful: "
-                    "those models look for edits inside real camera photos.")
-    elif check_ai and ai_error:
-        st.warning(f"AI-image check unavailable ({ai_error}). It needs internet once to download the detector.")
-    if check_ai and ai_net is not None and ai_parts is None:
-        st.caption("`models/ai_course_parts_v2.npz` not found: the AI check uses the detector alone with threshold 0.")
-    elif check_ai and ai_parts is not None and ai_parts["file"] != "ai_course_parts_v2.npz":
-        st.caption("Using the older rule (`ai_course_parts.npz`). Put `ai_course_parts_v2.npz` (notebook 6.7) in "
-                   "`models/` for the improved full-resolution rule.")
-    st.markdown("#### Edits inside the photo")
-    cols = st.columns(len(results) or 1)
-    for col, (task, r) in zip(cols, results.items()):
-        marked = float(r["mask"].mean())
-        r["verdict"] = ("UNCERTAIN" if marked > LARGE_AREA else "EDIT FOUND") if r["regions"] else "no edit found"
-        r["spot"] = fm.strongest_spot(r["prob"], grow_t)
-        if r["regions"]:      # show the quantity the verdict actually used
-            why = f"largest region {r['regions'][0]['area_pct']:.2f}% of image (minimum {min_area:.2f}%)"
-        elif r["spot"]["peak"] >= seed_t:
-            why = (f"strongest spot {r['spot']['peak']:.2f} but only {r['spot']['area_pct']:.3f}% of image "
-                   f"(minimum {min_area:.2f}%)")
-        else:
-            why = f"highest probability {r['spot']['peak']:.2f} (seed threshold {seed_t:.2f})"
-        col.metric(f"{task.capitalize()}", r["verdict"], why,
-                   delta_color="inverse" if r["verdict"] == "EDIT FOUND" else "off")
-    for task, r in results.items():
-        if r["verdict"] == "UNCERTAIN":
-            st.warning(f"**{task.capitalize()}: {100 * r['mask'].mean():.0f}% of the image is marked.** A real edit is "
-                       "usually a smaller part of a photo. Marking most of the image means the picture as a whole looks "
-                       "unlike the camera photos the model was trained on - for example a graphic design or collage, "
-                       "a screenshot with borders, or a heavily processed image. Treat this result as unreliable; "
-                       "cropping away borders and using the original photo file helps.")
-    for task, r in results.items():
-        st.markdown(f"#### {task.capitalize()} model")
-        c1, c2, c3 = st.columns(3)
-        c1.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), caption="uploaded image", width="stretch")
-        c2.image(fm.heatmap_image(r["prob"]), width="stretch",
-                 caption=f"probability heat-map (black = 0, yellow = 1) - max {r['prob'].max():.2f}")
-        c3.image(fm.overlay(img, r["mask"], r["prob"]), caption="detected regions (after post-processing)",
-                 width="stretch")
-        if r["regions"]:
-            table = pd.DataFrame(r["regions"]).drop(columns="bbox")
-            table.columns = ["area (% of image)", "mean probability", "compactness"]
-            st.dataframe(table.round(3), width="stretch")
-            st.download_button(f"Download {task} mask (PNG)", to_png(r["mask"] * 255),
-                               file_name=f"{os.path.splitext(name)[0]}_{task}_mask.png", key=f"dl_{task}")
-        else:
-            sp = r["spot"]
-            if sp["peak"] >= seed_t:
-                x, y, w, h = sp["bbox"]
-                pad = max(w, h, 60)
-                x0, y0 = max(x - pad, 0), max(y - pad, 0)
-                x1, y1 = min(x + w + pad, img.shape[1]), min(y + h + pad, img.shape[0])
-                st.caption(f"A small spot reached {sp['peak']:.2f} but covers only {sp['area_pct']:.3f}% of the image, "
-                           f"below the minimum region area ({min_area:.2f}%), so it was treated as noise. If a small "
-                           "object was edited, lower **Minimum region area** in the sidebar and check whether the spot "
-                           "falls on it.")
-                st.image(fm.overlay(img[y0:y1, x0:x1], (r["prob"][y0:y1, x0:x1] >= grow_t).astype(np.uint8),
-                                    r["prob"][y0:y1, x0:x1]),
-                         caption=f"zoom on the ignored spot ({task})", width=320)
-            else:
-                st.caption("No region passed the post-processing (seed and area thresholds in the sidebar).")
-
-with tab_maps:
-    st.write("These maps hide the picture's **content** and show traces of **editing**. "
-             "They are extra input channels of both models. Contrast stretching and gamma correction are applied for display only.")
-    maps = [("Original", cv2.cvtColor(img, cv2.COLOR_BGR2RGB), "-"),
-            ("Error Level Analysis", fm.gamma_correct(fm.contrast_stretch(fm.ela_map(img))),
-             "Compression: |f̂ − f| after re-saving at JPEG quality 90"),
-            ("Median-filter residual", fm.gamma_correct(fm.contrast_stretch(fm.median_residual(img))),
-             "Restoration: f − median₃ₓ₃(f), the noise left after removing the scene"),
-            ("Laplacian residual", fm.gamma_correct(fm.contrast_stretch(fm.laplacian_residual(img))),
-             "Boundary segmentation: point-detection mask [1 1 1; 1 −8 1; 1 1 1]")]
-    if ai_res is not None and ai_res["spectrum"] is not None:
-        maps.append(("Fourier spectrum of the residual", ai.spectrum_image(ai_res["spectrum"]),
-                     "Restoration: log|F(u,v)| of the median residual (256×256 centre). Isolated bright dots = "
-                     "periodic traces of AI upsampling; the central cross comes from edges in the scene"))
-    cols = st.columns(len(maps))
-    for col, (title, im, lecture) in zip(cols, maps):
-        col.image(im, caption=title, width="stretch", clamp=True)
-        col.caption(lecture)
-
-with tab_about:
-    st.markdown("""
-**Models** (trained in the Colab notebook)
-| Check | Model | Test F1 (tampCOCO) | F1 on CASIA v1 (never seen) |
-|---|---|---|---|
-| Splicing | SegFormer MiT-B2, input RGB + ELA + median residual + Laplacian | 0.949 | 0.304 |
-| Copy-move | same + self-similarity layer | 0.923 | — |
-
-| Check | Model | Synthbuster + RAISE (9 generators, never seen) |
-|---|---|---|
-| AI-generated image | Community Forensics ViT-S/16 (CVPR 2025, weights frozen), default view | bAcc 0.844, AI caught 0.71, precision 0.997 |
-| **App rule (notebook 6.7)** | 5 full-resolution crops (max) + JPEG-quality thresholds + Fourier fusion | **bAcc 0.928, AI caught 0.89, precision 0.995** |
-| — on AI images edited/exported in a design program | same | AI caught 0.43 → 0.82 |
-
-(means over 6 conditions: original, design export, JPEG 95/75/50, social media; 50 test scenes never used for tuning)
-
-**Post-processing (course lectures)**
-1. *Thresholding* of the probability map at the grow threshold.
-2. *Region growing*: a region is kept only if it contains a confident seed pixel (≥ seed threshold).
-3. *Connected components + area descriptor*: regions smaller than the minimum area are removed.
-4. The table reports each region's *area* and *compactness* = area / perimeter².
-
-**AI-image check**: the detector looks at 5 crops at full resolution (shrinking the image destroys the generator's
-traces) and the most suspicious crop decides. The JPEG quality is read from the file's quantization table (Compression
-lecture): uncompressed or high-quality files use the detector + Fourier features of the median-filter residual
-(Restoration lecture: periodic noise gives peaks in the spectrum); compressed files use the threshold learned for that
-quality range.
-It judges the **whole** image; a real photo with a small AI-edited region may still look real.
-
-**Limits**: results are strongest on JPEG photos saved once. Screenshots, heavy resizing or social-media
-re-compression remove many of the traces the models rely on.
-""")
+if __name__ == "__main__":
+    main()

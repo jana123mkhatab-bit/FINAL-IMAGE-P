@@ -1,0 +1,147 @@
+{
+  "method": "efficientnet_b0_onnx_face_manipulation",
+  "deep_learning_used": true,
+  "tuned_on": "FaceForensics++ c23 + c40 multi-compression identity-disjoint split (train=450, val=108, test_c23=72, test_c40=72 across original, Deepfakes, Face2Face, FaceSwap, NeuralTextures)",
+  "onnx_model": {
+    "filename": "face_forgery_efficientnet_b0.onnx",
+    "face_detector_onnx": "face_detection_yunet_2023mar.onnx",
+    "backbone": "EfficientNet-B0 (ImageNet-1K pretrained, early blocks features[:4] frozen, fine-tuned on Tesla T4 with Mixup alpha=0.2, JPEG/downscale/color domain augmentations, Dropout=0.5, AdamW wd=3e-2, label smoothing=0.08)",
+    "input_size": 224,
+    "face_margin_ratio": 0.25,
+    "n_sampled_frames": 9,
+    "max_crops": 7,
+    "min_valid_crops": 3,
+    "logit_prior_bias": 0.69315,
+    "rgb_mean": [0.485, 0.456, 0.406],
+    "rgb_std": [0.229, 0.224, 0.225]
+  },
+  "feature_extraction": {
+    "face_detector": "opencv_yunet (face_detection_yunet_2023mar.onnx) with Haar cascade fallback",
+    "n_evenly_spaced_frames_laplacian": 15,
+    "n_adjacent_pairs_fft_and_flow": 10,
+    "face_roi_size": 128,
+    "fft_high_freq_radial_cutoff": 0.5,
+    "fft_transform": "np.log1p(np.abs(scipy.fft.fftshift(scipy.fft.fft2(windowed_roi))))",
+    "optical_flow": "cv2.calcOpticalFlowFarneback on 128x128 face ROI pairs (t, t+1)",
+    "min_valid_face_pairs": 3
+  },
+  "robust_normalization_dev": {
+    "lap_var_ratio_mean": {
+      "median": 0.773,
+      "iqr": 0.654938
+    },
+    "noise_log_ratio_mean": {
+      "median": -0.01426,
+      "iqr": 0.495397
+    },
+    "log_fft_high_ratio_mean": {
+      "median": 0.50603,
+      "iqr": 0.017539
+    },
+    "log_fft_high_ratio_std": {
+      "median": 0.00642,
+      "iqr": 0.003316
+    },
+    "fft_ring_diff_mean": {
+      "median": -0.01323,
+      "iqr": 0.011593
+    },
+    "lu_lap_log_mean": {
+      "median": -0.11842,
+      "iqr": 0.626608
+    },
+    "face_flow_jitter_std": {
+      "median": 0.48555,
+      "iqr": 0.2786
+    }
+  },
+  "feature_weights": {
+    "lap_var_ratio_mean": 0.25,
+    "noise_log_ratio_mean": 0.25,
+    "log_fft_high_ratio_mean": 0.4,
+    "log_fft_high_ratio_std": 0.1,
+    "fft_ring_diff_mean": 0.35,
+    "lu_lap_log_mean": 0.3,
+    "face_flow_jitter_std": 0.0
+  },
+  "two_branch_weights": {
+    "smoothing_suppression": {
+      "log_fft_high_ratio_mean": 0.4,
+      "noise_log_ratio_mean": 0.25,
+      "lap_var_ratio_mean": 0.25,
+      "log_fft_high_ratio_std": 0.1
+    },
+    "sharpening_reenactment": {
+      "fft_ring_diff_mean": 0.35,
+      "lu_lap_log_mean": 0.3,
+      "lap_var_ratio_mean": 0.2,
+      "log_fft_high_ratio_mean": 0.15
+    }
+  },
+  "regularization": {
+    "z_score_clip": 2.5,
+    "min_agreeing_cues": 2
+  },
+  "decision_thresholds": {
+    "center_threshold": 0.345,
+    "low_threshold": 0.2611,
+    "high_threshold": 0.6523,
+    "calibration_method": "Prior-shift corrected (logit + log(2.0)) equalized Recall/Specificity (83.3%/83.3%) on unseen-identity c23+c40 VAL split (n=108) with low-FPR (<=8.3%) high_threshold",
+    "rules": {
+      "prob >= high_threshold": "Potentially manipulated",
+      "prob < low_threshold": "No manipulation indicators detected",
+      "low_threshold <= prob < high_threshold": "Inconclusive",
+      "valid_crops < min_valid_crops": "Inconclusive"
+    }
+  },
+  "validation_summary": {
+    "val_c23_c40": {
+      "n": 108,
+      "roc_auc": 0.8603,
+      "center_acc": 0.8333,
+      "center_recall": 0.8333,
+      "center_specificity": 0.8333,
+      "decided_acc": 0.8261,
+      "fpr_at_high": 0.0833
+    },
+    "test_c23": {
+      "n": 72,
+      "roc_auc": 0.8915,
+      "center_acc": 0.8194,
+      "center_recall": 0.9375,
+      "center_precision": 0.8182,
+      "decided_n": 34,
+      "decided_acc": 0.9412,
+      "decided_recall": 1.0,
+      "decided_precision": 0.92,
+      "inconclusive_pct": 52.78,
+      "fpr_at_high": 0.0833,
+      "per_method_auc": {
+        "Deepfakes": 0.9618,
+        "Face2Face": 0.8993,
+        "FaceSwap": 0.8438,
+        "NeuralTextures": 0.8646
+      }
+    },
+    "test_c40": {
+      "n": 72,
+      "roc_auc": 0.855,
+      "center_acc": 0.7778,
+      "center_recall": 0.8125,
+      "center_precision": 0.8478,
+      "decided_n": 30,
+      "decided_acc": 0.9333,
+      "decided_recall": 0.8889,
+      "decided_precision": 1.0,
+      "inconclusive_pct": 58.33,
+      "fpr_at_high": 0.0,
+      "per_method_auc": {
+        "Deepfakes": 0.9132,
+        "Face2Face": 0.8785,
+        "FaceSwap": 0.8403,
+        "NeuralTextures": 0.7743
+      }
+    }
+  },
+  "note": "Model outputs are forensic manipulation indicators calibrated on multi-compression FaceForensics++ c23+c40, not absolute proof of authenticity or forgery."
+}
