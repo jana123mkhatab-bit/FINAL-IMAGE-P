@@ -1,0 +1,7 @@
+Put the two trained model files in this folder:
+
+  splicing_best.pt
+  copymove_best.pt
+
+Download them from Google Drive: forgery_project/checkpoints/
+(the same folder also has *_last.pt and ablation files - those are not needed by the app)
